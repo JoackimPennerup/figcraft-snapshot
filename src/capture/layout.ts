@@ -1,0 +1,161 @@
+import type {
+  CrossAlign,
+  Layout,
+  MainAlign,
+  SnapNode,
+  TrackSpan,
+} from "@/src/capture/model";
+
+export type LayoutStyle = Pick<
+  CSSStyleDeclaration,
+  | "display"
+  | "paddingTop"
+  | "paddingRight"
+  | "paddingBottom"
+  | "paddingLeft"
+  | "columnGap"
+  | "rowGap"
+  | "gridTemplateColumns"
+  | "gridTemplateRows"
+  | "flexDirection"
+  | "justifyContent"
+  | "alignItems"
+  | "flexWrap"
+>;
+
+const MAIN_ALIGN: Readonly<Partial<Record<string, MainAlign>>> = {
+  "flex-start": "MIN",
+  start: "MIN",
+  left: "MIN",
+  center: "CENTER",
+  "flex-end": "MAX",
+  end: "MAX",
+  right: "MAX",
+  "space-between": "SPACE_BETWEEN",
+  "space-around": "SPACE_AROUND",
+  "space-evenly": "SPACE_EVENLY_CSS",
+};
+
+const CROSS_ALIGN: Readonly<Partial<Record<string, CrossAlign>>> = {
+  "flex-start": "MIN",
+  start: "MIN",
+  center: "CENTER",
+  "flex-end": "MAX",
+  end: "MAX",
+  baseline: "BASELINE",
+};
+
+const MAX_TRACKS = 1000;
+
+const px = (value: string): number => Number.parseFloat(value) || 0;
+
+/** A computed `grid-template-*`, which the browser resolves to pixels, as track sizes. */
+const trackSizes = (value: string): number[] =>
+  value
+    .trim()
+    .split(/\s+/u)
+    .filter((track) => track !== "")
+    .map(px)
+    .slice(0, MAX_TRACKS);
+
+/** The auto layout for a flex or grid container, or `null` for any other display. */
+export const layoutOf = (style: LayoutStyle): Layout | null => {
+  const { display } = style;
+  const isFlex = display === "flex" || display === "inline-flex";
+  const isGrid = display === "grid" || display === "inline-grid";
+  if (!isFlex && !isGrid) {
+    return null;
+  }
+  const padding = [
+    px(style.paddingTop),
+    px(style.paddingRight),
+    px(style.paddingBottom),
+    px(style.paddingLeft),
+  ] as const;
+  const columnGap = px(style.columnGap);
+  const rowGap = px(style.rowGap);
+
+  if (isGrid) {
+    const cols = trackSizes(style.gridTemplateColumns);
+    const rows = trackSizes(style.gridTemplateRows);
+    if (cols.length === 0 || rows.length === 0) {
+      return null;
+    }
+    return {
+      mode: "GRID",
+      gap: columnGap,
+      crossGap: rowGap,
+      padding,
+      cols,
+      rows,
+    };
+  }
+
+  const column = style.flexDirection.includes("column");
+  return {
+    mode: column ? "VERTICAL" : "HORIZONTAL",
+    gap: column ? rowGap : columnGap,
+    crossGap: column ? columnGap : rowGap,
+    padding,
+    mainAlign: MAIN_ALIGN[style.justifyContent] ?? "MIN",
+    crossAlign: CROSS_ALIGN[style.alignItems] ?? "MIN",
+    stretchChildren:
+      style.alignItems === "stretch" || style.alignItems === "normal",
+    wrap: style.flexWrap !== "nowrap" && style.flexWrap !== "",
+    hug: display === "inline-flex",
+  };
+};
+
+/**
+ * The tracks a box from `from` to `to` covers in one axis of a grid whose first track starts at
+ * `start`: the first one it overlaps by more than half a pixel, and how many.
+ */
+export const gridSpan = (
+  sizes: readonly number[],
+  gap: number,
+  start: number,
+  from: number,
+  to: number
+): TrackSpan => {
+  let at = start;
+  let first = -1;
+  let span = 0;
+  for (const [i, size] of sizes.entries()) {
+    const end = at + size;
+    if (from < end - 0.5 && to > at + 0.5) {
+      if (first === -1) {
+        first = i;
+      }
+      span += 1;
+    }
+    at = end + gap;
+  }
+  return { index: Math.max(0, first), span: Math.max(1, span) };
+};
+
+/** Mark which layers flow in their parent's auto layout, and anchor grid children to tracks. */
+export const markFlow = (node: SnapNode, parentLayout: Layout | null): void => {
+  node.flow = parentLayout !== null && !node.positioned;
+  if (parentLayout?.mode === "GRID" && node.flow) {
+    const { 0: top, 3: left } = parentLayout.padding;
+    node.gridAnchor = {
+      col: gridSpan(
+        parentLayout.cols,
+        parentLayout.gap,
+        left,
+        node.x,
+        node.x + node.w
+      ),
+      row: gridSpan(
+        parentLayout.rows,
+        parentLayout.crossGap,
+        top,
+        node.y,
+        node.y + node.h
+      ),
+    };
+  }
+  for (const child of node.children) {
+    markFlow(child, node.layout);
+  }
+};

@@ -1,0 +1,175 @@
+import type { Affine } from "@/src/fig/geometry";
+
+/** A colour with each channel from 0 to 1. */
+export interface Rgba {
+  readonly r: number;
+  readonly g: number;
+  readonly b: number;
+  readonly a: number;
+}
+
+export type ScaleMode = "FILL" | "FIT" | "STRETCH";
+
+export interface GradientStop {
+  readonly color: Rgba;
+  readonly position: number;
+}
+
+export type Paint =
+  | { readonly type: "SOLID"; readonly color: Rgba; readonly opacity: number }
+  | {
+      readonly type: "GRADIENT_LINEAR" | "GRADIENT_RADIAL";
+      readonly stops: readonly GradientStop[];
+      readonly transform: Affine;
+      readonly opacity: number;
+    }
+  | {
+      readonly type: "IMAGE";
+      readonly hashHex: string;
+      readonly scaleMode: ScaleMode;
+      readonly opacity: number;
+    };
+
+export interface Stroke {
+  readonly color: Rgba;
+  readonly weight: number;
+  /** Whether the four sides have different widths. */
+  readonly independent: boolean;
+  /** Top, right, bottom and left widths, when all four sides have a border. */
+  readonly weights: readonly [number, number, number, number] | null;
+}
+
+export interface Radius {
+  readonly tl: number;
+  readonly tr: number;
+  readonly br: number;
+  readonly bl: number;
+}
+
+/** Top, right, bottom, left. */
+export type Padding = readonly [number, number, number, number];
+
+export type MainAlign =
+  | "MIN"
+  | "CENTER"
+  | "MAX"
+  | "SPACE_BETWEEN"
+  | "SPACE_AROUND"
+  | "SPACE_EVENLY_CSS";
+export type CrossAlign = "MIN" | "CENTER" | "MAX" | "BASELINE";
+
+/** `display: flex` as auto layout. */
+export interface FlexLayout {
+  readonly mode: "HORIZONTAL" | "VERTICAL";
+  /** The gap along the main axis. */
+  readonly gap: number;
+  readonly crossGap: number;
+  readonly padding: Padding;
+  readonly mainAlign: MainAlign;
+  readonly crossAlign: CrossAlign;
+  /** Whether children without their own `align-self` stretch across. */
+  readonly stretchChildren: boolean;
+  readonly wrap: boolean;
+  /** `inline-flex`: the frame sizes to its content. */
+  readonly hug: boolean;
+}
+
+/** `display: grid` as auto layout, its tracks resolved to pixels. */
+export interface GridLayout {
+  readonly mode: "GRID";
+  /** The column gap. */
+  readonly gap: number;
+  /** The row gap. */
+  readonly crossGap: number;
+  readonly padding: Padding;
+  readonly cols: readonly number[];
+  readonly rows: readonly number[];
+}
+
+export type Layout = FlexLayout | GridLayout;
+
+export interface TrackSpan {
+  readonly index: number;
+  readonly span: number;
+}
+
+export interface GridAnchor {
+  readonly col: TrackSpan;
+  readonly row: TrackSpan;
+}
+
+// oxlint-disable-next-line typescript/consistent-type-definitions -- kiwi records need the implicit index signature only a type has
+export type LengthValue = {
+  readonly value: number;
+  readonly units: "PIXELS" | "PERCENT";
+};
+
+export interface TextStyle {
+  readonly chars: string;
+  readonly paragraphs: number;
+  readonly family: string;
+  /** The face's style name, like `Regular`, `SemiBold` or `Bold Italic`. */
+  readonly style: string;
+  readonly size: number;
+  readonly lineHeight: LengthValue;
+  readonly letterSpacing: LengthValue;
+  readonly case: "ORIGINAL" | "UPPER" | "LOWER" | "TITLE";
+  readonly decoration: "NONE" | "UNDERLINE" | "STRIKETHROUGH";
+  readonly alignH: "LEFT" | "CENTER" | "RIGHT" | "JUSTIFIED";
+  readonly color: Rgba;
+}
+
+export type NodeKind = "FRAME" | "TEXT" | "ROUNDED_RECTANGLE";
+
+/** A captured layer, positioned relative to its parent layer. */
+export interface SnapNode {
+  kind: NodeKind;
+  name: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  opacity: number;
+  fills: Paint[];
+  stroke: Stroke | null;
+  radius: Radius;
+  /** Whether the frame clips its content (`overflow: hidden`). */
+  clip: boolean;
+  layout: Layout | null;
+  /** `position: absolute` or `fixed`. */
+  positioned: boolean;
+  /** In a flex parent: `flex-grow` > 0. */
+  grow: boolean;
+  /** In a flex parent: stretched across. */
+  stretch: boolean;
+  /** In an auto layout parent and not positioned. */
+  flow: boolean;
+  gridAnchor: GridAnchor | null;
+  children: SnapNode[];
+  text: TextStyle | null;
+}
+
+export const NO_RADIUS: Radius = { tl: 0, tr: 0, br: 0, bl: 0 };
+
+export const snapNode = (fields: Partial<SnapNode>): SnapNode => ({
+  kind: "FRAME",
+  name: "Layer",
+  x: 0,
+  y: 0,
+  w: 0,
+  h: 0,
+  opacity: 1,
+  fills: [],
+  stroke: null,
+  radius: NO_RADIUS,
+  clip: false,
+  layout: null,
+  positioned: false,
+  grow: false,
+  stretch: false,
+  flow: false,
+  gridAnchor: null,
+  children: [],
+  text: null,
+  ...fields,
+});

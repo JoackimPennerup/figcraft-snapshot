@@ -1,0 +1,316 @@
+import { cssColor } from "@/src/capture/color";
+import {
+  backgroundUrl,
+  gradientPaint,
+  hasGradient,
+} from "@/src/capture/gradient";
+import {
+  ImageStore,
+  canvasSource,
+  imageElementSource,
+  inlineSvgSource,
+  urlSource,
+} from "@/src/capture/images";
+import { layoutOf, markFlow } from "@/src/capture/layout";
+import { snapNode } from "@/src/capture/model";
+import type {
+  Layout,
+  NodeKind,
+  Paint,
+  SnapNode,
+  Stroke,
+} from "@/src/capture/model";
+import { radiusOf, scaleModeOf } from "@/src/capture/style";
+import {
+  controlText,
+  ownTextNodes,
+  textLayer,
+  textRuns,
+} from "@/src/capture/text";
+
+/** Elements that never paint. */
+const SKIP_TAGS = new Set([
+  "SCRIPT",
+  "STYLE",
+  "NOSCRIPT",
+  "LINK",
+  "META",
+  "TITLE",
+  "TEMPLATE",
+  "BASE",
+  "HEAD",
+  "BR",
+  "SOURCE",
+  "TRACK",
+  "WBR",
+  "AREA",
+  "MAP",
+  "OBJECT",
+  "EMBED",
+  "PARAM",
+  "COL",
+  "COLGROUP",
+]);
+
+const MAX_DEPTH = 100;
+
+export interface Capture {
+  readonly root: SnapNode;
+  readonly images: ImageStore;
+  /** What was left out, once each. */
+  readonly warnings: readonly string[];
+}
+
+/** The layer name for an element: its id, else its tag. */
+export const layerName = (el: Element): string =>
+  (el.id || el.tagName.toLowerCase()).slice(0, 120);
+
+const strokeOf = (style: CSSStyleDeclaration): Stroke | null => {
+  const sides = [
+    [style.borderTopWidth, style.borderTopColor],
+    [style.borderRightWidth, style.borderRightColor],
+    [style.borderBottomWidth, style.borderBottomColor],
+    [style.borderLeftWidth, style.borderLeftColor],
+  ]
+    .map(([width = "", color = ""]) => ({
+      w: Number.parseFloat(width) || 0,
+      c: cssColor(color),
+    }))
+    .filter((side) => side.w > 0 && side.c !== null && side.c.a > 0);
+  const [first] = sides;
+  if (first === undefined || first.c === null) {
+    return null;
+  }
+  const [top, right, bottom, left] = sides.map((side) => side.w);
+  const allFour =
+    top !== undefined &&
+    right !== undefined &&
+    bottom !== undefined &&
+    left !== undefined;
+  return {
+    color: first.c,
+    weight: Math.max(...sides.map((side) => side.w)),
+    independent: allFour && sides.some((side) => side.w !== first.w),
+    weights: allFour ? [top, right, bottom, left] : null,
+  };
+};
+
+/** Whether the element shows at all: not a non-painting tag, not hidden, not fully transparent. */
+const isShown = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  rect: DOMRect
+): boolean =>
+  !SKIP_TAGS.has(el.tagName) &&
+  style.display !== "none" &&
+  style.display !== "contents" &&
+  style.visibility !== "hidden" &&
+  Number.parseFloat(style.opacity) !== 0 &&
+  (rect.width > 0 || rect.height > 0);
+
+interface Contents {
+  readonly isRoot: boolean;
+  readonly hasElementChildren: boolean;
+  readonly hasPaint: boolean;
+  readonly hasLayout: boolean;
+  readonly hasText: boolean;
+}
+
+/** What the element becomes: a frame when it holds layers, else text, else a shape, else nothing. */
+const kindOf = (contents: Contents): NodeKind | null => {
+  const { isRoot, hasElementChildren, hasPaint, hasLayout, hasText } = contents;
+  if (isRoot || hasElementChildren || ((hasPaint || hasLayout) && hasText)) {
+    return "FRAME";
+  }
+  if (hasText) {
+    return "TEXT";
+  }
+  return hasPaint ? "ROUNDED_RECTANGLE" : null;
+};
+
+/** How a child in a flex parent grows and stretches, from its own style. */
+const flexChild = (
+  style: CSSStyleDeclaration,
+  parentLayout: Layout | null
+): Pick<SnapNode, "grow" | "stretch"> => {
+  if (parentLayout === null || parentLayout.mode === "GRID") {
+    return { grow: false, stretch: false };
+  }
+  return {
+    grow: (Number.parseFloat(style.flexGrow) || 0) > 0,
+    stretch:
+      style.alignSelf === "stretch" ||
+      (style.alignSelf === "auto" && parentLayout.stretchChildren),
+  };
+};
+
+class Walker {
+  readonly images = new ImageStore();
+  readonly #warnings: string[] = [];
+
+  get warnings(): readonly string[] {
+    return [...new Set(this.#warnings)];
+  }
+
+  /** Background gradient or image, then background colour, then replaced content. */
+  async fills(el: Element, style: CSSStyleDeclaration): Promise<Paint[]> {
+    const fills: Paint[] = [];
+    const { backgroundImage } = style;
+    if (backgroundImage !== "" && backgroundImage !== "none") {
+      const gradient = gradientPaint(backgroundImage, cssColor);
+      const url = hasGradient(backgroundImage)
+        ? null
+        : backgroundUrl(backgroundImage);
+      const paint =
+        gradient ??
+        (url === null ? null : await this.images.paint(urlSource(url), "FILL"));
+      if (paint) {
+        fills.push(paint);
+      }
+    }
+    const background = cssColor(style.backgroundColor);
+    if (background) {
+      fills.push({
+        type: "SOLID",
+        color: { ...background, a: 1 },
+        opacity: background.a,
+      });
+    }
+    const content = await this.contentPaint(el, style);
+    if (content) {
+      fills.push(content);
+    }
+    return fills;
+  }
+
+  async contentPaint(
+    el: Element,
+    style: CSSStyleDeclaration
+  ): Promise<Paint | null> {
+    if (el instanceof HTMLImageElement) {
+      const paint = await this.images.paint(
+        imageElementSource(el),
+        scaleModeOf(style.objectFit)
+      );
+      if (!paint) {
+        this.#warnings.push(
+          "an image was left out (cross-origin without CORS)"
+        );
+      }
+      return paint;
+    }
+    if (el instanceof HTMLCanvasElement) {
+      return await this.images.paint(canvasSource(el), "FILL");
+    }
+    if (el.tagName === "svg") {
+      const paint = await this.images.paint(inlineSvgSource(el), "FILL");
+      if (!paint) {
+        this.#warnings.push("an inline SVG could not be rasterized");
+      }
+      return paint;
+    }
+    return null;
+  }
+
+  /** The layer for `el`, placed relative to `parent`, or `null` when it paints nothing. */
+  async walk(
+    el: Element,
+    parent: DOMRect,
+    depth: number,
+    parentLayout: Layout | null
+  ): Promise<SnapNode | null> {
+    const style = getComputedStyle(el);
+    const rect = el.getBoundingClientRect();
+    if (depth > MAX_DEPTH || !isShown(el, style, rect)) {
+      return null;
+    }
+
+    const fills = await this.fills(el, style);
+    const stroke = strokeOf(style);
+    const control = controlText(el);
+    const textNodes = ownTextNodes(el);
+    const layout = layoutOf(style);
+    const kind = kindOf({
+      isRoot: depth === 0,
+      hasElementChildren: [...el.children].some(
+        (child) => !SKIP_TAGS.has(child.tagName)
+      ),
+      hasPaint: fills.length > 0 || stroke !== null,
+      hasLayout: layout !== null,
+      hasText: textNodes.length > 0 || control !== null,
+    });
+    if (kind === null) {
+      return null;
+    }
+
+    const opacity = Number.parseFloat(style.opacity);
+    const positioned =
+      style.position === "absolute" || style.position === "fixed";
+    const node = snapNode({
+      kind,
+      name: layerName(el),
+      x: rect.left - parent.left,
+      y: rect.top - parent.top,
+      w: rect.width,
+      h: rect.height,
+      opacity: Number.isFinite(opacity) ? opacity : 1,
+      fills,
+      stroke,
+      radius: radiusOf(style, rect.width),
+      clip: [style.overflowX, style.overflowY, style.overflow].includes(
+        "hidden"
+      ),
+      layout,
+      positioned,
+      ...(positioned ? {} : flexChild(style, parentLayout)),
+    });
+
+    for (const run of textRuns(el, style, rect, control, textNodes)) {
+      const text = textLayer(run, style);
+      if (text) {
+        node.children.push(text);
+      }
+    }
+
+    // A pure text element is its own single text layer.
+    const [only] = node.children;
+    if (kind === "TEXT" && only !== undefined && node.children.length === 1) {
+      only.name = node.name;
+      only.x += node.x;
+      only.y += node.y;
+      return only;
+    }
+
+    await this.walkChildren(el, rect, depth, node);
+    return node;
+  }
+
+  async walkChildren(
+    el: Element,
+    rect: DOMRect,
+    depth: number,
+    node: SnapNode
+  ): Promise<void> {
+    for (const child of [...el.children, ...(el.shadowRoot?.children ?? [])]) {
+      // One at a time, so images enter the archive in document order and the bytes don't depend
+      // on which fetch finishes first.
+      // oxlint-disable-next-line no-await-in-loop
+      const layer = await this.walk(child, rect, depth + 1, node.layout);
+      if (layer) {
+        node.children.push(layer);
+      }
+    }
+  }
+}
+
+/** Capture `el` and what it contains as layers, with their auto layout and images. */
+export const captureElement = async (el: Element): Promise<Capture> => {
+  const walker = new Walker();
+  const root = await walker.walk(el, el.getBoundingClientRect(), 0, null);
+  if (!root) {
+    throw new Error("nothing to capture");
+  }
+  root.name = layerName(el);
+  markFlow(root, null);
+  return { root, images: walker.images, warnings: walker.warnings };
+};

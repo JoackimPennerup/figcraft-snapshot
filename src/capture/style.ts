@@ -1,0 +1,120 @@
+import type { Radius, ScaleMode, TextStyle } from "@/src/capture/model";
+
+const FACE_NAMES: Readonly<Record<number, string>> = {
+  100: "Thin",
+  200: "ExtraLight",
+  300: "Light",
+  400: "Regular",
+  500: "Medium",
+  600: "SemiBold",
+  700: "Bold",
+  800: "ExtraBold",
+  900: "Black",
+};
+
+/** The face's style name for a weight: `Regular`, `SemiBold`, `Italic`, `Bold Italic`, … */
+export const faceStyle = (weight: number, italic: boolean): string => {
+  const base = FACE_NAMES[Math.round(weight / 100) * 100] ?? "Regular";
+  if (!italic) {
+    return base;
+  }
+  return base === "Regular" ? "Italic" : `${base} Italic`;
+};
+
+export const fontWeightOf = (fontWeight: string): number => {
+  if (fontWeight === "bold") {
+    return 700;
+  }
+  if (fontWeight === "normal") {
+    return 400;
+  }
+  const weight = Number.parseFloat(fontWeight);
+  return Number.isFinite(weight) ? weight : 400;
+};
+
+/** The first value of a corner radius, resolved against `box` for percentages. */
+const cornerRadius = (value: string, box: number): number => {
+  const first = value.split(" ")[0] ?? "";
+  const px = /^(?<px>[\d.]+)px$/iu.exec(first)?.groups?.px;
+  if (px !== undefined) {
+    return Number.parseFloat(px);
+  }
+  const percent = /^(?<percent>[\d.]+)%$/u.exec(first)?.groups?.percent;
+  return percent === undefined ? 0 : (box * Number.parseFloat(percent)) / 100;
+};
+
+export type RadiusStyle = Pick<
+  CSSStyleDeclaration,
+  | "borderTopLeftRadius"
+  | "borderTopRightRadius"
+  | "borderBottomRightRadius"
+  | "borderBottomLeftRadius"
+>;
+
+export const radiusOf = (style: RadiusStyle, width: number): Radius => ({
+  tl: cornerRadius(style.borderTopLeftRadius, width),
+  tr: cornerRadius(style.borderTopRightRadius, width),
+  br: cornerRadius(style.borderBottomRightRadius, width),
+  bl: cornerRadius(style.borderBottomLeftRadius, width),
+});
+
+export const scaleModeOf = (objectFit: string): ScaleMode => {
+  if (objectFit === "contain") {
+    return "FIT";
+  }
+  return objectFit === "fill" ? "STRETCH" : "FILL";
+};
+
+export const textAlignOf = (textAlign: string): TextStyle["alignH"] => {
+  if (textAlign === "center") {
+    return "CENTER";
+  }
+  if (textAlign === "right" || textAlign === "end") {
+    return "RIGHT";
+  }
+  return textAlign === "justify" ? "JUSTIFIED" : "LEFT";
+};
+
+export const textCaseOf = (textTransform: string): TextStyle["case"] => {
+  switch (textTransform) {
+    case "uppercase": {
+      return "UPPER";
+    }
+    case "lowercase": {
+      return "LOWER";
+    }
+    case "capitalize": {
+      return "TITLE";
+    }
+    default: {
+      return "ORIGINAL";
+    }
+  }
+};
+
+export const textDecorationOf = (
+  textDecorationLine: string
+): TextStyle["decoration"] => {
+  if (textDecorationLine.includes("line-through")) {
+    return "STRIKETHROUGH";
+  }
+  return textDecorationLine.includes("underline") ? "UNDERLINE" : "NONE";
+};
+
+/** `text` as `text-transform` shows it. */
+export const transformText = (text: string, textTransform: string): string => {
+  switch (textTransform) {
+    case "uppercase": {
+      return text.toUpperCase();
+    }
+    case "lowercase": {
+      return text.toLowerCase();
+    }
+    case "capitalize": {
+      return text.replaceAll(/\b\p{Ll}/gu, (char) => char.toUpperCase());
+    }
+    default: {
+      return text;
+    }
+  }
+};
