@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from "@effect/vitest";
 
-import { describeElement, isPickable, stepFrom } from "./target";
+import { describeElement, isPickable, stepFrom } from "@/src/picker/target";
 
 const find = (selector: string): Element => {
   const el = document.querySelector(selector);

@@ -1,6 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
 
-import { CLIP_CLOSE, CLIP_OPEN, designClipboardHtml } from "./design-html";
+import {
+  CLIP_CLOSE,
+  CLIP_OPEN,
+  designClipboardHtml,
+} from "@/src/clipboard/design-html";
 
 // Mirrors figcraft's `design_clipboard_buffer`: the bytes between the first open marker and the
 // close marker after it.

@@ -1,7 +1,7 @@
 import type { ContentScriptContext } from "wxt/utils/content-script-context";
 
-import { describeElement } from "../../src/picker/target";
-import { openPicker } from "./picker";
+import { openPicker } from "@/entrypoints/picker.content/picker";
+import { describeElement } from "@/src/picker/target";
 
 const OPEN: unique symbol = Symbol.for("figcraft-snapshot.picker-open");
 

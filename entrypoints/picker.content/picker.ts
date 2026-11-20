@@ -6,9 +6,9 @@ import {
   describeElement,
   isPickable,
   stepFrom,
-} from "../../src/picker/target";
+} from "@/src/picker/target";
 
-import css from "./style.css?inline";
+import css from "@/entrypoints/picker.content/style.css?inline";
 
 /** The picked element, and the bar that now reports what happened to it. */
 export interface Picked {
