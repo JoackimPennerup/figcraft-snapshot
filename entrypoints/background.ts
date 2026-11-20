@@ -4,13 +4,19 @@ import { Effect } from "effect";
 const injectPicker = (tabId: number | undefined) =>
   tabId === undefined
     ? Effect.void
-    : Effect.tryPromise(
-        async () =>
+    : Effect.tryPromise({
+        try: async () =>
           await browser.scripting.executeScript({
             target: { tabId },
             files: ["/content-scripts/picker.js"],
-          })
-      ).pipe(Effect.ignore);
+          }),
+        catch: (cause) => cause,
+      }).pipe(
+        Effect.tapError((cause) =>
+          Effect.logWarning("FigCraft Snapshot can't run on this page:", cause)
+        ),
+        Effect.ignore
+      );
 
 export default defineBackground(() => {
   browser.action.onClicked.addListener((tab) => {

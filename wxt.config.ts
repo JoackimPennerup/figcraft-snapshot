@@ -2,6 +2,10 @@ import { defineConfig } from "wxt";
 
 // See https://wxt.dev/api/reference/wxt/interfaces/inlineconfig.html
 export default defineConfig({
+  // `bun run dev` opens a page the picker can run on: Chrome's new tab page can't be scripted.
+  webExt: {
+    startUrls: ["https://getartcraft.com/apps/figcraft"],
+  },
   manifest: {
     name: "FigCraft Snapshot",
     description:
