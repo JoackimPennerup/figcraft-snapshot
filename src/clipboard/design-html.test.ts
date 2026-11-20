@@ -16,8 +16,13 @@ const readCanvas = (html: string): string | undefined => {
 
 describe(designClipboardHtml, () => {
   it("wraps the canvas so figcraft's reader finds it", () => {
-    expect(readCanvas(designClipboardHtml("ZmlnLWtpd2k="))).toBe(
-      "ZmlnLWtpd2k="
-    );
+    // GIVEN a base64 canvas
+    const canvas = "ZmlnLWtpd2k=";
+
+    // WHEN wrapping it as clipboard HTML
+    const html = designClipboardHtml(canvas);
+
+    // THEN figcraft's reader gets the same canvas back
+    expect(readCanvas(html)).toBe(canvas);
   });
 });

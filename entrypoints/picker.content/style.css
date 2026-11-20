@@ -1,0 +1,67 @@
+/* The overlay covers the viewport but lets every pointer event through to the page. */
+:host {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 2147483647 !important;
+  pointer-events: none !important;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  font:
+    500 12px/1.45 -apple-system,
+    "Segoe UI",
+    system-ui,
+    sans-serif;
+}
+
+.box {
+  position: fixed;
+  border: 1.5px solid #14b8a6;
+  border-radius: 3px;
+  background: rgb(20 184 166 / 0.12);
+  transition:
+    left 60ms ease-out,
+    top 60ms ease-out,
+    width 60ms ease-out,
+    height 60ms ease-out;
+}
+
+.label {
+  position: fixed;
+  max-width: 60vw;
+  overflow: hidden;
+  padding: 3px 8px;
+  border-radius: 5px 5px 3px 3px;
+  background: #0f172a;
+  color: #f8fafc;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bar {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  max-width: 88vw;
+  overflow: hidden;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: #0f172a;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
+  color: #f8fafc;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.bar b {
+  color: #5eead4;
+  font-weight: 600;
+}
+
+[hidden] {
+  display: none !important;
+}

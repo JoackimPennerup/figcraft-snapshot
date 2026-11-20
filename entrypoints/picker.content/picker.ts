@@ -1,0 +1,203 @@
+import type { ContentScriptContext } from "wxt/utils/content-script-context";
+import { createShadowRootUi } from "wxt/utils/content-script-ui/shadow-root";
+
+import {
+  STEP_KEYS,
+  describeElement,
+  isPickable,
+  stepFrom,
+} from "../../src/picker/target";
+
+import css from "./style.css?inline";
+
+/** The picked element, and the bar that now reports what happened to it. */
+export interface Picked {
+  readonly element: Element;
+  /** Show `message` in the bar, then take the overlay down. */
+  readonly notify: (message: string) => void;
+}
+
+const NOTICE_MS = 3200;
+
+const div = (className: string): HTMLDivElement => {
+  const el = document.createElement("div");
+  el.className = className;
+  return el;
+};
+
+/** The hint bar's text, with its keys in bold. */
+const hintNodes = (): (string | HTMLElement)[] =>
+  [
+    "Hover an element · ",
+    ["↑ ↓ ← →"],
+    " fine-tune · ",
+    ["Enter"],
+    " or click to capture · ",
+    ["Esc"],
+    " to cancel",
+  ].map((part) => {
+    if (typeof part === "string") {
+      return part;
+    }
+    const b = document.createElement("b");
+    b.textContent = part.join("");
+    return b;
+  });
+
+/**
+ * Open the picker over the page: hover highlights an element, the arrow keys move to its parent,
+ * child and siblings, Enter or a click picks it and Esc cancels. Resolves with the picked element,
+ * or `undefined` when cancelled. The page gets no clicks or keys while the picker is open.
+ *
+ * When `ctx` is invalidated (the picker injected again, or the extension reloaded), the overlay
+ * and listeners go away and the promise stays pending.
+ */
+export const openPicker = async (
+  ctx: ContentScriptContext
+): Promise<Picked | undefined> => {
+  const box = div("box");
+  const label = div("label");
+  const bar = div("bar");
+  box.hidden = true;
+  label.hidden = true;
+  bar.append(...hintNodes());
+
+  const ui = await createShadowRootUi(ctx, {
+    name: "figcraft-snapshot",
+    mode: "closed",
+    position: "inline",
+    anchor: document.documentElement,
+    css,
+    onMount: (container) => {
+      container.append(box, label, bar);
+    },
+  });
+  ui.mount();
+
+  const root = document.documentElement;
+  const { cursor } = root.style;
+  root.style.cursor = "crosshair";
+
+  const listening = new AbortController();
+  const stopListening = () => {
+    listening.abort();
+    root.style.cursor = cursor;
+  };
+  ctx.onInvalidated(stopListening);
+
+  let target: Element | undefined;
+  const show = (el: Element) => {
+    target = el;
+    const rect = el.getBoundingClientRect();
+    box.style.left = `${rect.left - 1}px`;
+    box.style.top = `${rect.top - 1}px`;
+    box.style.width = `${rect.width + 2}px`;
+    box.style.height = `${rect.height + 2}px`;
+    label.style.left = `${Math.max(4, rect.left - 1)}px`;
+    label.style.top = `${rect.top - 1}px`;
+    // Above the box, or inside its top edge when the box starts at the top of the viewport.
+    label.style.transform = rect.top > 24 ? "translateY(-100%)" : "none";
+    label.textContent = describeElement(el, rect);
+    box.hidden = false;
+    label.hidden = false;
+  };
+
+  const { promise, resolve } = Promise.withResolvers<Picked | undefined>();
+
+  const cancel = () => {
+    stopListening();
+    ui.remove();
+    resolve(undefined);
+  };
+
+  const pick = (element: Element) => {
+    stopListening();
+    box.hidden = true;
+    label.hidden = true;
+    bar.replaceChildren();
+    resolve({
+      element,
+      notify: (message) => {
+        bar.textContent = message;
+        ctx.setTimeout(() => {
+          ui.remove();
+        }, NOTICE_MS);
+      },
+    });
+  };
+
+  const options = { capture: true, signal: listening.signal } as const;
+  const passive = { ...options, passive: true } as const;
+
+  window.addEventListener(
+    "pointermove",
+    (event) => {
+      const el = document.elementFromPoint(event.clientX, event.clientY);
+      if (el && el !== target && isPickable(el)) {
+        show(el);
+      }
+    },
+    passive
+  );
+
+  // The page never sees the clicks that pick.
+  for (const type of [
+    "pointerdown",
+    "mousedown",
+    "pointerup",
+    "mouseup",
+  ] as const) {
+    window.addEventListener(
+      type,
+      (event) => {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      },
+      options
+    );
+  }
+  window.addEventListener(
+    "click",
+    (event) => {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (target) {
+        pick(target);
+      }
+    },
+    options
+  );
+
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      const step = STEP_KEYS[event.key];
+      if (!step && event.key !== "Enter" && event.key !== "Escape") {
+        return;
+      }
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (event.key === "Escape") {
+        cancel();
+      } else if (target && event.key === "Enter") {
+        pick(target);
+      } else if (target && step) {
+        const next = stepFrom(target, step);
+        if (next) {
+          show(next);
+        }
+      }
+    },
+    options
+  );
+
+  const follow = () => {
+    if (target) {
+      show(target);
+    }
+  };
+  window.addEventListener("scroll", follow, passive);
+  window.addEventListener("resize", follow, passive);
+
+  return await promise;
+};
