@@ -1,0 +1,41 @@
+{
+  "name": "figcraft-snapshot",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Capture any element on a web page and paste it into FigCraft as editable layers.",
+  "type": "module",
+  "scripts": {
+    "dev": "wxt",
+    "dev:firefox": "wxt -b firefox",
+    "build": "wxt build",
+    "build:firefox": "wxt build -b firefox",
+    "zip": "wxt zip",
+    "zip:firefox": "wxt zip -b firefox",
+    "compile": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "postinstall": "wxt prepare",
+    "check": "ultracite check",
+    "fix": "ultracite fix",
+    "prepare": "lefthook install"
+  },
+  "dependencies": {
+    "effect": "^4.1.5"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^21.2.4",
+    "@commitlint/config-conventional": "^21.2.4",
+    "@effect/vitest": "^4.1.5",
+    "lefthook": "^2.2.2",
+    "oxfmt": "^0.79.0",
+    "oxlint": "^1.94.0",
+    "oxlint-tsgolint": "^7.0.2007",
+    "typescript": "^7.0.2",
+    "ultracite": "8.3.1",
+    "vite": "^8.1.5",
+    "vitest": "^5.1.1",
+    "web-ext": "^10.5.0",
+    "wxt": "^0.21.5"
+  },
+  "packageManager": "bun@1.3.0"
+}

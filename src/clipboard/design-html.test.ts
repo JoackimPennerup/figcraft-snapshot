@@ -1,0 +1,23 @@
+import { describe, expect, it } from "@effect/vitest";
+
+import { CLIP_CLOSE, CLIP_OPEN, designClipboardHtml } from "./design-html";
+
+// Mirrors figcraft's `design_clipboard_buffer`: the bytes between the first open marker and the
+// close marker after it.
+const readCanvas = (html: string): string | undefined => {
+  const start = html.indexOf(CLIP_OPEN);
+  if (start === -1) {
+    return undefined;
+  }
+  const from = start + CLIP_OPEN.length;
+  const end = html.indexOf(CLIP_CLOSE, from);
+  return end === -1 ? undefined : html.slice(from, end);
+};
+
+describe(designClipboardHtml, () => {
+  it("wraps the canvas so figcraft's reader finds it", () => {
+    expect(readCanvas(designClipboardHtml("ZmlnLWtpd2k="))).toBe(
+      "ZmlnLWtpd2k="
+    );
+  });
+});
