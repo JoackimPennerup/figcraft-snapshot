@@ -1,0 +1,161 @@
+import { describe, expect, it } from "@effect/vitest";
+
+import { markFlow } from "@/src/capture/layout";
+import { snapNode } from "@/src/capture/model";
+import type { SnapNode, TextStyle } from "@/src/capture/model";
+import { guid } from "@/src/fig/fields";
+import { nodeChanges } from "@/src/fig/node-changes";
+
+const TEXT: TextStyle = {
+  chars: "Hello",
+  paragraphs: 1,
+  family: "Inter",
+  style: "Regular",
+  size: 14,
+  lineHeight: { value: 100, units: "PERCENT" },
+  letterSpacing: { value: 0, units: "PIXELS" },
+  case: "ORIGINAL",
+  decoration: "NONE",
+  alignH: "LEFT",
+  color: { r: 0, g: 0, b: 0, a: 1 },
+};
+
+const flexCard = (): SnapNode => {
+  const root = snapNode({
+    name: "card",
+    w: 200,
+    h: 100,
+    layout: {
+      mode: "HORIZONTAL",
+      gap: 8,
+      crossGap: 0,
+      padding: [4, 4, 4, 4],
+      mainAlign: "MIN",
+      crossAlign: "CENTER",
+      stretchChildren: false,
+      wrap: false,
+      hug: false,
+    },
+    children: [
+      snapNode({
+        kind: "TEXT",
+        name: "Hello",
+        x: 4,
+        y: 4,
+        w: 40,
+        h: 20,
+        text: TEXT,
+      }),
+    ],
+  });
+  markFlow(root, null);
+  return root;
+};
+
+const gridOfTwo = (): SnapNode => {
+  const root = snapNode({
+    name: "grid",
+    w: 210,
+    h: 50,
+    layout: {
+      mode: "GRID",
+      gap: 10,
+      crossGap: 0,
+      padding: [0, 0, 0, 0],
+      cols: [100, 100],
+      rows: [50],
+    },
+    children: [
+      snapNode({ name: "a", x: 0, w: 100, h: 50 }),
+      snapNode({ name: "b", x: 110, w: 100, h: 50 }),
+    ],
+  });
+  markFlow(root, null);
+  return root;
+};
+
+describe(nodeChanges, () => {
+  it("emits the document, a page, then the layers parents first", () => {
+    // GIVEN a frame holding one text layer
+    const root = flexCard();
+
+    // WHEN turning it into node changes
+    const changes = nodeChanges(root, "Snapshot");
+
+    // THEN each change has the next guid and names its parent's
+    expect(
+      changes.map(({ type, guid: id, parentIndex }) => ({
+        type,
+        id,
+        parentIndex,
+      }))
+    ).toStrictEqual([
+      { type: "DOCUMENT", id: guid(0, 0), parentIndex: undefined },
+      {
+        type: "CANVAS",
+        id: guid(1, 1),
+        parentIndex: { guid: guid(0, 0), position: "!!!!" },
+      },
+      {
+        type: "FRAME",
+        id: guid(1, 2),
+        parentIndex: { guid: guid(1, 1), position: "!!!!" },
+      },
+      {
+        type: "TEXT",
+        id: guid(1, 3),
+        parentIndex: { guid: guid(1, 2), position: "!!!!" },
+      },
+    ]);
+  });
+
+  it("writes a flex frame as horizontal auto layout with its gap and padding", () => {
+    // GIVEN a flex frame
+    const root = flexCard();
+
+    // WHEN turning it into node changes
+    const frame = nodeChanges(root, "Snapshot").at(2);
+
+    // THEN the stack fields carry its layout
+    expect(frame).toMatchObject({
+      stackMode: "HORIZONTAL",
+      stackSpacing: 8,
+      stackHorizontalPadding: 4,
+      stackVerticalPadding: 4,
+      stackCounterAlignItems: "CENTER",
+      frameMaskDisabled: true,
+    });
+  });
+
+  it("paints text with its colour and names its font", () => {
+    // GIVEN a text layer
+    const root = flexCard();
+
+    // WHEN turning it into node changes
+    const text = nodeChanges(root, "Snapshot").at(3);
+
+    // THEN its fill is its colour and its font is named by family and style
+    expect(text).toMatchObject({
+      fillPaints: [
+        { type: "SOLID", color: { r: 0, g: 0, b: 0, a: 1 }, opacity: 1 },
+      ],
+      fontName: { family: "Inter", style: "Regular", postscript: "" },
+      textData: { characters: "Hello" },
+    });
+  });
+
+  it("anchors grid children to the tracks they sit in", () => {
+    // GIVEN a two-column grid with a child in each column
+    const root = gridOfTwo();
+
+    // WHEN turning it into node changes
+    const [first, second] = nodeChanges(root, "Snapshot").slice(3);
+
+    // THEN each child names its column's track id (columns take AUX ids 1 and 2, the row 3)
+    expect([
+      first?.gridColumnAnchor,
+      second?.gridColumnAnchor,
+      second?.gridRowAnchor,
+    ]).toStrictEqual([guid(2, 1), guid(2, 2), guid(2, 3)]);
+  });
+});
