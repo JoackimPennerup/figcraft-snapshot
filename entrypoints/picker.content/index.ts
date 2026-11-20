@@ -1,23 +1,35 @@
 import type { ContentScriptContext } from "wxt/utils/content-script-context";
 
 import { openPicker } from "@/entrypoints/picker.content/picker";
-import { describeElement } from "@/src/picker/target";
+import type { Picked } from "@/entrypoints/picker.content/picker";
+import { layerName } from "@/src/capture/walk";
+import { writeFigToClipboard } from "@/src/clipboard/write";
+import { buildFig } from "@/src/fig/build";
+import { copiedMessage, failedMessage } from "@/src/picker/messages";
 
 const OPEN: unique symbol = Symbol.for("figcraft-snapshot.picker-open");
 
 /** Every injection runs in the same isolated world, so they share this flag. */
 type Scope = typeof globalThis & { [OPEN]?: boolean };
 
+/** Capture the picked element as a `.fig` and put it on the clipboard for FigCraft. */
+const capture = async ({ element, notify }: Picked) => {
+  const fig = buildFig(element, layerName(element));
+  try {
+    await writeFigToClipboard(fig.then(({ bytes }) => bytes));
+    const { warnings } = await fig;
+    notify(copiedMessage(warnings, navigator.userAgent));
+  } catch (error) {
+    notify(failedMessage(error));
+  }
+};
+
 const pickAndCapture = async (ctx: ContentScriptContext, scope: Scope) => {
   scope[OPEN] = true;
   const picked = await openPicker(ctx);
   scope[OPEN] = false;
   if (picked) {
-    // Capture goes here: serialise the element and write it to the clipboard.
-    const { element } = picked;
-    picked.notify(
-      `Picked ${describeElement(element, element.getBoundingClientRect())}`
-    );
+    await capture(picked);
   }
 };
 
