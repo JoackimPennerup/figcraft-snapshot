@@ -35,6 +35,12 @@
 
 <br>
 
+<p align="center">
+  <img src=".github/assets/demo.png" width="100%" alt="Left: the picker highlighting a pricing card on a web page, with its keyboard hints at the bottom. Right: the same card pasted into FigCraft, next to its layer tree of auto layout frames, text and vectors.">
+</p>
+
+<br>
+
 <table>
   <tr>
     <td width="25%" valign="top">
