@@ -424,24 +424,62 @@ export const gradientPaint = (
   return null;
 };
 
-/**
- * Whether `background-image` holds a gradient, which takes the place of any `url()` image.
- *
- * @param backgroundImage - The computed `background-image`.
- * @returns Whether it has a linear or radial gradient.
- */
-export const hasGradient = (backgroundImage: string) =>
-  [
-    functionArguments(backgroundImage, "linear-gradient"),
-    functionArguments(backgroundImage, "radial-gradient"),
-  ].some((args) => args !== null && args !== "");
+const escaped = (text: string, at: number) => {
+  const hex = /^[\da-f]{1,6}\s?/iu.exec(text.slice(at))?.[0];
+
+  return hex === undefined
+    ? { char: text[at] ?? "", length: 1 }
+    : {
+        char: String.fromCodePoint(Number.parseInt(hex, 16)),
+        length: hex.length,
+      };
+};
+
+const quotedString = (text: string, open: number) => {
+  const quote = text[open];
+  let value = "";
+
+  for (let i = open + 1; i < text.length; i += 1) {
+    const char = text[i];
+
+    if (char === quote) {
+      return value;
+    }
+
+    if (char === "\\") {
+      const escape = escaped(text, i + 1);
+      value += escape.char;
+      i += escape.length;
+    } else {
+      value += char;
+    }
+  }
+
+  return null;
+};
 
 /**
- * The first `url(…)` in `background-image`.
+ * The first `url(…)` in `background-image`, its CSS escapes undone: the browser serializes it as
+ * a double-quoted string, escaping the quotes an inline SVG's markup holds.
  *
  * @param backgroundImage - The computed `background-image`.
  * @returns The URL, or `null` when there is none.
  */
-export const backgroundUrl = (backgroundImage: string) =>
-  /url\((?<quote>['"]?)(?<url>[^'")]+)\k<quote>\)/iu.exec(backgroundImage)
-    ?.groups?.url ?? null;
+export const backgroundUrl = (backgroundImage: string) => {
+  const match = /url\(\s*/iu.exec(backgroundImage);
+
+  if (match === null) {
+    return null;
+  }
+
+  const open = match.index + match[0].length;
+  const first = backgroundImage[open];
+
+  if (first === '"' || first === "'") {
+    return quotedString(backgroundImage, open);
+  }
+
+  const close = backgroundImage.indexOf(")", open);
+
+  return close === -1 ? null : backgroundImage.slice(open, close).trim();
+};

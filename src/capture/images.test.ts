@@ -1,9 +1,11 @@
+// @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "@effect/vitest";
 
 import {
   ImageStore,
   dataUriBytes,
   isRasterImage,
+  standaloneSvg,
   urlSource,
 } from "@/src/capture/images";
 
@@ -82,5 +84,26 @@ describe(isRasterImage, () => {
 
     // THEN only the SVG needs redrawing
     expect(raster).toStrictEqual([true, true, true, true, false]);
+  });
+});
+
+describe(standaloneSvg, () => {
+  it("keeps the font the page's CSS gave its text", () => {
+    // GIVEN an inline svg whose text takes its font from the page
+    document.body.innerHTML = `<div style="font: italic 600 14px Helvetica, sans-serif"><svg><text x="0" y="10">Sign in</text></svg></div>`;
+    const svg = document.querySelector("svg");
+
+    // WHEN copying it as a standalone document
+    const markup = svg && standaloneSvg(svg, { width: 60, height: 20 });
+
+    // THEN its text carries the family, size, weight and style
+    const text = new DOMParser()
+      .parseFromString(markup ?? "", "image/svg+xml")
+      .querySelector("text");
+
+    expect(text?.getAttribute("style")).toContain("font-size:14px");
+    expect(text?.getAttribute("style")).toContain("font-weight:600");
+    expect(text?.getAttribute("style")).toContain("font-style:italic");
+    expect(text?.getAttribute("style")).toContain("font-family:Helvetica");
   });
 });

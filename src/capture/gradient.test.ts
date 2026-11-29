@@ -5,7 +5,6 @@ import {
   directionAngle,
   functionArguments,
   gradientPaint,
-  hasGradient,
   parseStops,
   radialExtent,
   splitTopLevel,
@@ -206,17 +205,21 @@ describe(backgroundUrl, () => {
     // THEN quotes are dropped and none has no URL
     expect(urls).toStrictEqual(["a.png", "b.png", null]);
   });
-});
 
-describe(hasGradient, () => {
-  it("is true for gradients only", () => {
-    // GIVEN a gradient and an image
-    const images = ["linear-gradient(red, blue)", 'url("a.png")'];
+  it("reads an inline SVG whose markup holds quotes", () => {
+    // GIVEN data URIs as Chrome serializes them, with quotes of both kinds inside
+    const images = [
+      String.raw`url("data:image/svg+xml;utf8,<svg xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M0 0\"/></svg>")`,
+      `url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg'%3e%3c/svg%3e")`,
+    ];
 
-    // WHEN checking each for a gradient
-    const found = images.map(hasGradient);
+    // WHEN reading their URLs
+    const urls = images.map(backgroundUrl);
 
-    // THEN only the first has one
-    expect(found).toStrictEqual([true, false]);
+    // THEN each is whole, its escapes undone
+    expect(urls).toStrictEqual([
+      'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0"/></svg>',
+      "data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg'%3e%3c/svg%3e",
+    ]);
   });
 });

@@ -1,6 +1,6 @@
-import type { Size } from "@/src/capture/background-image";
+import type { Rect, Size } from "@/src/capture/background-image";
 import { isElement, styleOf } from "@/src/capture/dom";
-import type { ImagePaint, ScaleMode } from "@/src/capture/model";
+import type { ImagePaint, Rgba, ScaleMode } from "@/src/capture/model";
 import { toBase64 } from "@/src/clipboard/base64";
 import type { ArchiveImage } from "@/src/fig/archive";
 import { sha1 } from "@/src/fig/sha1";
@@ -128,6 +128,8 @@ export const isRasterImage = (bytes: Uint8Array) => {
 
 const REDRAW_SCALE = 2;
 
+const MASK_SCALE = 2;
+
 /**
  * `bytes` as FigCraft can decode them: raster files as they are; anything else (SVG, and formats
  * only the browser knows) drawn by the browser into a PNG at twice its size. `type` is the MIME
@@ -165,6 +167,27 @@ const dataUriType = (uri: string) => uri.slice(5, uri.indexOf(","));
 /** How long an image may take to download before it is left out, in milliseconds. */
 export const IMAGE_TIMEOUT_MS = 10_000;
 
+const fetchedImage = async (url: string, timeoutMs: number) => {
+  if (url.startsWith("data:")) {
+    return { bytes: dataUriBytes(url), type: dataUriType(url) };
+  }
+
+  const response = await fetch(url, {
+    mode: "cors",
+    credentials: "omit",
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+
+  if (!response.ok) {
+    return null;
+  }
+
+  return {
+    bytes: new Uint8Array(await response.arrayBuffer()),
+    type: response.headers.get("content-type") ?? "",
+  };
+};
+
 /**
  * Fetched without credentials; a cross-origin image without CORS fails. A slow or hanging host
  * fails after `timeoutMs`, so one image can't hold up the whole capture.
@@ -176,23 +199,74 @@ export const IMAGE_TIMEOUT_MS = 10_000;
 export const urlSource =
   (url: string, timeoutMs = IMAGE_TIMEOUT_MS) =>
   async () => {
-    if (url.startsWith("data:")) {
-      return await decodable(dataUriBytes(url), dataUriType(url));
-    }
+    const image = await fetchedImage(url, timeoutMs);
 
-    const response = await fetch(url, {
-      mode: "cors",
-      credentials: "omit",
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+    return image && (await decodable(image.bytes, image.type));
+  };
 
-    if (!response.ok) {
+/**
+ * A box of `color` cut to the shape of the mask image at `url`, as a PNG at twice the box's size:
+ * how the browser draws an element painted only by its background colour through `mask-image`,
+ * as pages draw icons (`mask: url(menu.svg)` on a coloured `<span>`). The
+ * mask's alpha decides what shows, and an SVG mask scales as a vector to where `place` puts it.
+ *
+ * @param url - The mask image's URL, `data:` URIs too.
+ * @param color - The colour that shows through it.
+ * @param box - The element's size.
+ * @param place - Where the mask is drawn in the box, given its own size (`null` without one).
+ * @returns A source for the PNG's bytes.
+ */
+export const maskedColorSource =
+  (
+    url: string,
+    color: Rgba,
+    box: Size,
+    place: (natural: Size | null) => Rect
+  ) =>
+  async () => {
+    const fetched = await fetchedImage(url, IMAGE_TIMEOUT_MS);
+
+    if (fetched === null || box.w <= 0 || box.h <= 0) {
       return null;
     }
 
-    const bytes = new Uint8Array(await response.arrayBuffer());
+    const declared = fetched.type.split(";")[0]?.trim() ?? "";
 
-    return await decodable(bytes, response.headers.get("content-type") ?? "");
+    const mime =
+      isRasterImage(fetched.bytes) || declared.startsWith("image/")
+        ? declared || "image/png"
+        : "image/svg+xml";
+
+    const image = await loadImage(
+      `data:${mime};base64,${toBase64(fetched.bytes)}`
+    );
+
+    const rect = place(
+      image.naturalWidth > 0 && image.naturalHeight > 0
+        ? { w: image.naturalWidth, h: image.naturalHeight }
+        : null
+    );
+
+    return canvasPng((canvas) => {
+      canvas.width = Math.ceil(box.w * MASK_SCALE);
+      canvas.height = Math.ceil(box.h * MASK_SCALE);
+      const context = canvas.getContext("2d");
+
+      if (context === null) {
+        return;
+      }
+
+      context.drawImage(
+        image,
+        rect.x * MASK_SCALE,
+        rect.y * MASK_SCALE,
+        rect.w * MASK_SCALE,
+        rect.h * MASK_SCALE
+      );
+      context.globalCompositeOperation = "source-in";
+      context.fillStyle = `rgba(${color.r * 255}, ${color.g * 255}, ${color.b * 255}, ${color.a})`;
+      context.fillRect(0, 0, canvas.width, canvas.height);
+    });
   };
 
 const decodedOnPage = (image: HTMLImageElement) => {
@@ -265,13 +339,22 @@ const SVG_PAINT = [
   "color",
   "display",
   "visibility",
+  "font-family",
+  "font-size",
+  "font-style",
+  "font-weight",
+  "letter-spacing",
+  "word-spacing",
+  "text-anchor",
+  "dominant-baseline",
 ] as const;
 
 const SVG_SCALE = 2;
 
 /**
- * `svg` as a standalone document: each element with the paint the page's CSS gave it (an SVG
- * drawn as an image gets none of it, and `currentColor` would turn black), the root without the
+ * `svg` as a standalone document: each element with the paint and font the page's CSS gave it
+ * (an SVG drawn as an image gets none of it: `currentColor` would turn black, and `<text>` would
+ * fall back to a 16px serif), the root without the
  * page's positioning and at its size on the page, and the symbols its `<use>`s point to. An SVG
  * loaded as an image is parsed as XML, so the root declares its namespaces.
  *

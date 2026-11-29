@@ -2,7 +2,8 @@ import { describe, expect, it } from "@effect/vitest";
 
 import {
   cropTransform,
-  firstLayer,
+  backgroundLayers,
+  layerAt,
   imageRect,
   repeats,
 } from "@/src/capture/background-image";
@@ -87,16 +88,44 @@ describe(cropTransform, () => {
   });
 });
 
-describe(firstLayer, () => {
-  it("takes the first of several background layers, keeping commas inside functions", () => {
+describe(layerAt, () => {
+  it("takes one of several background layers, keeping commas inside functions", () => {
     // GIVEN two layers, the first with commas inside a function
     const value = "calc(10px, 20px) 0%, 50% 50%";
 
-    // WHEN taking the first
-    const first = firstLayer(value);
+    // WHEN taking each
+    const layers = [layerAt(value, 0), layerAt(value, 1)];
 
-    // THEN it is the whole first layer
-    expect(first).toBe("calc(10px, 20px) 0%");
+    // THEN each is a whole layer
+    expect(layers).toStrictEqual(["calc(10px, 20px) 0%", "50% 50%"]);
+  });
+
+  it("repeats a list shorter than the images", () => {
+    // GIVEN one size for two images
+    const value = "10px auto";
+
+    // WHEN taking the second layer's
+    const second = layerAt(value, 1);
+
+    // THEN the list repeats
+    expect(second).toBe("10px auto");
+  });
+});
+
+describe(backgroundLayers, () => {
+  it("splits an image list into its layers", () => {
+    // GIVEN an image over a gradient
+    const value =
+      'url("triangle.svg"), linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 0))';
+
+    // WHEN splitting it
+    const layers = backgroundLayers(value);
+
+    // THEN each image is a layer, topmost first
+    expect(layers).toStrictEqual([
+      'url("triangle.svg")',
+      "linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 0))",
+    ]);
   });
 });
 

@@ -6,7 +6,8 @@ import {
 } from "@/src/capture/background";
 import {
   cropTransform,
-  firstLayer,
+  backgroundLayers,
+  layerAt,
   imageRect,
   repeats,
 } from "@/src/capture/background-image";
@@ -22,16 +23,13 @@ import {
 } from "@/src/capture/dom";
 import { holdsFixed, liftedLayer } from "@/src/capture/fixed";
 import { textWidth } from "@/src/capture/fonts";
-import {
-  backgroundUrl,
-  gradientPaint,
-  hasGradient,
-} from "@/src/capture/gradient";
+import { backgroundUrl, gradientPaint } from "@/src/capture/gradient";
 import {
   ImageStore,
   canvasSource,
   imageElementSource,
   inlineSvgSource,
+  maskedColorSource,
   naturalSize,
   urlSource,
 } from "@/src/capture/images";
@@ -39,7 +37,13 @@ import { inlineItems, inlineRuns } from "@/src/capture/inline";
 import { layoutOf, markFlow, paddingOf } from "@/src/capture/layout";
 import { listOrdinal, markerText } from "@/src/capture/marker";
 import { snapNode } from "@/src/capture/model";
-import type { Layout, NodeKind, Paint, SnapNode } from "@/src/capture/model";
+import type {
+  Layout,
+  NodeKind,
+  Paint,
+  Rgba,
+  SnapNode,
+} from "@/src/capture/model";
 import { pseudoBox } from "@/src/capture/pseudo";
 import { revealPage, scrolledTo } from "@/src/capture/reveal";
 import {
@@ -498,6 +502,36 @@ const inlineTextLayers = (
   ).flatMap((run) => textLayer(run, style, doc) ?? []);
 };
 
+const backgroundColorFill = (style: CSSStyleDeclaration) => {
+  const background = cssColor(style.backgroundColor);
+
+  return background
+    ? [
+        {
+          type: "SOLID",
+          color: { ...background, a: 1 },
+          opacity: background.a,
+        } satisfies Paint,
+      ]
+    : [];
+};
+
+const contentBox = (style: CSSStyleDeclaration, rect: DOMRect) => {
+  const [top, right, bottom, left] = paddingOf(style);
+
+  return {
+    x: left,
+    y: top,
+    width: Math.max(0, rect.width - left - right),
+    height: Math.max(0, rect.height - top - bottom),
+  };
+};
+
+const placedIn = (
+  nodes: readonly SnapNode[],
+  box: { readonly x: number; readonly y: number }
+) => nodes.map((node) => ({ ...node, x: node.x + box.x, y: node.y + box.y }));
+
 const svgImageLayer = async (el: HTMLImageElement, parent: DOMRect) => {
   const src = el.currentSrc || el.src;
 
@@ -509,7 +543,9 @@ const svgImageLayer = async (el: HTMLImageElement, parent: DOMRect) => {
   }
 
   const rect = el.getBoundingClientRect();
-  const vectors = svgMarkupNodes(markup, rect);
+  const style = styleOf(el);
+  const content = contentBox(style, rect);
+  const vectors = svgMarkupNodes(markup, content);
 
   if (vectors === null || vectors.length === 0) {
     return null;
@@ -520,11 +556,11 @@ const svgImageLayer = async (el: HTMLImageElement, parent: DOMRect) => {
   return snapNode({
     kind: "FRAME",
     name: alt === "" ? layerName(el) : alt,
-    ...placement(el, styleOf(el), rect, parent, null),
-    fills: [],
-    stroke: null,
+    ...placement(el, style, rect, parent, null),
+    fills: backgroundColorFill(style),
+    stroke: strokeOf(style),
     layout: null,
-    children: [...vectors],
+    children: placedIn(vectors, content),
   });
 };
 
@@ -587,6 +623,36 @@ const isFixedHolder = (
   style.position === "fixed" ||
   holdsFixed(style);
 
+interface Mask {
+  readonly url: string;
+  readonly size: string;
+  readonly position: string;
+}
+
+const maskProperty = (style: CSSStyleDeclaration, name: string) =>
+  style.getPropertyValue(`mask-${name}`) ||
+  style.getPropertyValue(`-webkit-mask-${name}`);
+
+const maskOf = (style: CSSStyleDeclaration) => {
+  const layers = backgroundLayers(maskProperty(style, "image"));
+  const layer = layers.findIndex((image) => backgroundUrl(image) !== null);
+  const url = backgroundUrl(layers[layer] ?? "");
+
+  return url === null
+    ? null
+    : ({
+        url,
+        size: layerAt(maskProperty(style, "size"), layer),
+        position: layerAt(maskProperty(style, "position"), layer),
+      } satisfies Mask);
+};
+
+const paintsSomething = (paint: Paint) =>
+  paint.opacity > 0 &&
+  (paint.type === "SOLID" ||
+    paint.type === "IMAGE" ||
+    paint.stops.some((stop) => stop.color.a > 0));
+
 class Walker {
   readonly images = new ImageStore();
   readonly #warnings: string[] = [];
@@ -602,7 +668,12 @@ class Walker {
     return [...new Set(this.#warnings)];
   }
 
-  async backgroundImage(url: string, style: CSSStyleDeclaration, box: DOMRect) {
+  async backgroundImage(
+    url: string,
+    style: CSSStyleDeclaration,
+    box: DOMRect,
+    layer: number
+  ) {
     const paint = await this.images.paint(urlSource(url), "STRETCH");
 
     if (!paint) {
@@ -617,13 +688,13 @@ class Walker {
       (await naturalSize(url)) ?? (await this.images.pixelSize(paint.hashHex));
 
     const rect = imageRect(
-      firstLayer(style.backgroundSize),
-      firstLayer(style.backgroundPosition),
+      layerAt(style.backgroundSize, layer),
+      layerAt(style.backgroundPosition, layer),
       size,
       natural
     );
 
-    if (repeats(firstLayer(style.backgroundRepeat))) {
+    if (repeats(layerAt(style.backgroundRepeat, layer))) {
       const pixels = await this.images.pixelSize(paint.hashHex);
 
       return {
@@ -639,8 +710,17 @@ class Walker {
   async fills(el: Element, style: CSSStyleDeclaration) {
     const fills: Paint[] = [];
     const background = cssColor(style.backgroundColor);
+    const mask = maskOf(style);
 
-    if (background) {
+    if (background && mask !== null) {
+      const paint = await this.maskedBackground(el, style, background, mask);
+
+      if (paint) {
+        fills.push(paint);
+      } else {
+        this.#warnings.push(IMAGE_LEFT_OUT);
+      }
+    } else if (background) {
       fills.push({
         type: "SOLID",
         color: { ...background, a: 1 },
@@ -651,26 +731,7 @@ class Walker {
     const { backgroundImage } = style;
 
     if (backgroundImage !== "" && backgroundImage !== "none") {
-      const box = el.getBoundingClientRect();
-
-      const gradient = gradientPaint(
-        backgroundImage,
-        cssColor,
-        box.width,
-        box.height
-      );
-
-      const url = hasGradient(backgroundImage)
-        ? null
-        : backgroundUrl(backgroundImage);
-
-      const paint =
-        gradient ??
-        (url === null ? null : await this.backgroundImage(url, style, box));
-
-      if (paint) {
-        fills.push(paint);
-      }
+      fills.push(...(await this.backgroundPaints(el, style)));
     }
 
     const content = await this.contentPaint(el, style);
@@ -684,6 +745,57 @@ class Walker {
     }
 
     return fills;
+  }
+
+  async maskedBackground(
+    el: Element,
+    style: CSSStyleDeclaration,
+    color: Rgba,
+    mask: Mask
+  ) {
+    const rect = el.getBoundingClientRect();
+    const box = { w: rect.width, h: rect.height };
+
+    return await this.images.paint(
+      maskedColorSource(mask.url, color, box, (natural) =>
+        imageRect(mask.size, mask.position, box, natural)
+      ),
+      "STRETCH"
+    );
+  }
+
+  async layerPaint(
+    image: string,
+    style: CSSStyleDeclaration,
+    box: DOMRect,
+    layer: number
+  ) {
+    const gradient = gradientPaint(image, cssColor, box.width, box.height);
+    const url = gradient === null ? backgroundUrl(image) : null;
+
+    if (gradient !== null || url === null) {
+      return gradient;
+    }
+
+    return await this.backgroundImage(url, style, box, layer);
+  }
+
+  async backgroundPaints(el: Element, style: CSSStyleDeclaration) {
+    const box = el.getBoundingClientRect();
+    const paints: Paint[] = [];
+    const layers = backgroundLayers(style.backgroundImage);
+
+    for (const [layer, image] of layers.entries()) {
+      // WARNING: one at a time so images enter the archive in document order (stable bytes).
+      // oxlint-disable-next-line no-await-in-loop
+      const paint = await this.layerPaint(image, style, box, layer);
+
+      if (paint !== null && paintsSomething(paint)) {
+        paints.unshift(paint);
+      }
+    }
+
+    return paints;
   }
 
   async contentPaint(el: Element, style: CSSStyleDeclaration) {
@@ -930,17 +1042,9 @@ class Walker {
   async walkSvgRoot(el: Element, parent: DOMRect) {
     const style = styleOf(el);
     const rect = el.getBoundingClientRect();
-    const vectors = trySvgVectorNodes(el, rect);
-    const fills: Paint[] = [];
-    const background = cssColor(style.backgroundColor);
-
-    if (background) {
-      fills.push({
-        type: "SOLID",
-        color: { ...background, a: 1 },
-        opacity: background.a,
-      });
-    }
+    const content = contentBox(style, rect);
+    const vectors = trySvgVectorNodes(el, content);
+    const fills: Paint[] = backgroundColorFill(style);
 
     if (vectors === null) {
       const paint = await this.images.paint(inlineSvgSource(el), "FILL");
@@ -959,7 +1063,7 @@ class Walker {
       fills,
       stroke: strokeOf(style),
       layout: null,
-      children: vectors ? [...vectors] : [],
+      children: vectors ? placedIn(vectors, content) : [],
     });
   }
 

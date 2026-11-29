@@ -13,13 +13,15 @@ export interface Rect extends Size {
 }
 
 /**
- * The first layer of a comma-separated background property.
+ * The layers of a comma-separated background property.
  *
  * @param value - The computed property, its layers separated by commas outside parentheses.
- * @returns The first layer, trimmed.
+ * @returns Its layers, trimmed, topmost first.
  */
-export const firstLayer = (value: string) => {
+export const backgroundLayers = (value: string) => {
+  const layers: string[] = [];
   let depth = 0;
+  let start = 0;
 
   for (let i = 0; i < value.length; i += 1) {
     const char = value[i];
@@ -29,11 +31,28 @@ export const firstLayer = (value: string) => {
     } else if (char === ")") {
       depth -= 1;
     } else if (char === "," && depth === 0) {
-      return value.slice(0, i).trim();
+      layers.push(value.slice(start, i).trim());
+      start = i + 1;
     }
   }
 
-  return value.trim();
+  layers.push(value.slice(start).trim());
+
+  return layers;
+};
+
+/**
+ * The value a background property gives layer `index`: a list shorter than the images repeats,
+ * as CSS repeats it.
+ *
+ * @param value - The computed property, its layers separated by commas outside parentheses.
+ * @param index - The layer, 0 for the topmost.
+ * @returns That layer's value, trimmed.
+ */
+export const layerAt = (value: string, index: number) => {
+  const layers = backgroundLayers(value);
+
+  return layers[index % layers.length] ?? "";
 };
 
 const lengthOf = (token: string | undefined, reference: number) => {
