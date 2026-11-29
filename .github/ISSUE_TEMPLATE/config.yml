@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Ask a question
+    url: https://github.com/joaosantos99/figcraft-snapshot/discussions
+    about: Questions and ideas that aren't a bug go to Discussions.
   - name: Report a security vulnerability
     url: https://github.com/joaosantos99/figcraft-snapshot/security/advisories/new
     about: Report it privately here, not in a public issue.
