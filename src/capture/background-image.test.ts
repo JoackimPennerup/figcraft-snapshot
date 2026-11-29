@@ -3,11 +3,13 @@ import { describe, expect, it } from "@effect/vitest";
 import {
   backgroundLayers,
   cropTransform,
+  gradientOnBox,
   imageRect,
   layerAt,
   objectFitSize,
   repeats,
 } from "@/src/capture/background-image";
+import type { Paint } from "@/src/capture/model";
 
 const BOX = { w: 200, h: 100 };
 const SQUARE = { w: 40, h: 40 };
@@ -146,6 +148,38 @@ describe(repeats, () => {
 
     // THEN only no-repeat doesn't tile
     expect(tiled).toStrictEqual([true, false, true, true, false]);
+  });
+});
+
+describe(gradientOnBox, () => {
+  const GLOW: Paint = {
+    type: "GRADIENT_RADIAL",
+    stops: [
+      { color: { r: 1, g: 0.6, b: 0, a: 0.85 }, position: 0 },
+      { color: { r: 0.4, g: 0.4, b: 1, a: 0 }, position: 1 },
+    ],
+    transform: [1, 0, 0, 1, 0, 0],
+    opacity: 1,
+  };
+
+  it("leaves out a glow waiting off the box until hover", () => {
+    // GIVEN a 350px glow tile placed 350px left of a 177×50 button, not repeating
+    const tile = { x: -350, y: -150, w: 350, h: 350 };
+
+    // WHEN mapping it onto the button
+    // THEN nothing paints
+    expect(gradientOnBox(GLOW, tile, { w: 177, h: 50 }, false)).toBeNull();
+  });
+
+  it("maps a gradient twice the box's width, shifted left, onto the box", () => {
+    // GIVEN a 200×50 tile placed 100px left of a 100×50 box
+    const tile = { x: -100, y: 0, w: 200, h: 50 };
+
+    // WHEN mapping it onto the box
+    // THEN the box shows the tile's right half
+    expect(gradientOnBox(GLOW, tile, { w: 100, h: 50 }, false)).toMatchObject({
+      transform: [0.5, 0, 0, 1, 0.5, 0],
+    });
   });
 });
 

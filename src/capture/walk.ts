@@ -7,12 +7,13 @@ import {
 import {
   cropTransform,
   backgroundLayers,
+  gradientOnBox,
   objectFitSize,
   layerAt,
   imageRect,
   repeats,
 } from "@/src/capture/background-image";
-import { cssColor } from "@/src/capture/color";
+import { cssColor, stopColor } from "@/src/capture/color";
 import {
   boxChildren,
   isCanvas,
@@ -198,10 +199,31 @@ const pseudoLayer = (
     });
   }
 
-  const gradient = gradientPaint(style.backgroundImage, cssColor, box.w, box.h);
+  const tile = imageRect(
+    layerAt(style.backgroundSize, 0),
+    layerAt(style.backgroundPosition, 0),
+    box,
+    null
+  );
 
-  if (gradient) {
-    fills.push(gradient);
+  const gradient = gradientPaint(
+    style.backgroundImage,
+    stopColor,
+    tile.w,
+    tile.h
+  );
+
+  const placed =
+    gradient &&
+    gradientOnBox(
+      gradient,
+      tile,
+      box,
+      repeats(layerAt(style.backgroundRepeat, 0))
+    );
+
+  if (placed && paintsSomething(placed)) {
+    fills.push(placed);
   }
 
   const stroke = strokeOf(style);
@@ -814,14 +836,31 @@ class Walker {
     box: DOMRect,
     layer: number
   ) {
-    const gradient = gradientPaint(image, cssColor, box.width, box.height);
-    const url = gradient === null ? backgroundUrl(image) : null;
+    const size = { w: box.width, h: box.height };
 
-    if (gradient !== null || url === null) {
-      return gradient;
+    const tile = imageRect(
+      layerAt(style.backgroundSize, layer),
+      layerAt(style.backgroundPosition, layer),
+      size,
+      null
+    );
+
+    const gradient = gradientPaint(image, stopColor, tile.w, tile.h);
+
+    if (gradient !== null) {
+      return gradientOnBox(
+        gradient,
+        tile,
+        size,
+        repeats(layerAt(style.backgroundRepeat, layer))
+      );
     }
 
-    return await this.backgroundImage(url, style, box, layer);
+    const url = backgroundUrl(image);
+
+    return url === null
+      ? null
+      : await this.backgroundImage(url, style, box, layer);
   }
 
   async backgroundPaints(el: Element, style: CSSStyleDeclaration) {

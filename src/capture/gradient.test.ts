@@ -25,6 +25,10 @@ const COLORS = new Map<string, Rgba>([
 // Resolves the three names above, as the canvas would.
 const resolve: ResolveColor = (css) => COLORS.get(css) ?? null;
 
+// White for `white`, transparent black for anything else.
+const whiteOrClear = (css: string) =>
+  css === "white" ? { r: 1, g: 1, b: 1, a: 1 } : { r: 0, g: 0, b: 0, a: 0 };
+
 describe(functionArguments, () => {
   it("returns the arguments with nested parentheses kept", () => {
     // GIVEN a gradient with an rgb() stop
@@ -52,17 +56,39 @@ describe(splitTopLevel, () => {
 });
 
 describe(parseStops, () => {
-  it("spreads stops without a position evenly and sorts them", () => {
-    // GIVEN three stops, the last placed before the second
+  it("spreads stops without a position evenly between their neighbours", () => {
+    // GIVEN three stops, only the last placed, at 25%
     const parts = ["red", "lime", "blue 25%"];
 
     // WHEN parsing them
     const stops = parseStops(parts, resolve);
 
-    // THEN unplaced stops spread over 0 to 1 and all sort by position
+    // THEN the first starts at 0 and the unplaced one sits halfway to the last, in page order
     expect(stops?.map(({ position }) => position)).toStrictEqual([
-      0, 0.25, 0.5,
+      0, 0.125, 0.25,
     ]);
+  });
+
+  it("moves a stop placed before an earlier one up to it", () => {
+    // GIVEN the hard edge pages write as `grey 2px, transparent 1px` on a 10px line
+    const parts = ["red 0px", "red 2px", "blue 1px", "blue 10px"];
+
+    // WHEN parsing them
+    const stops = parseStops(parts, resolve, 10);
+
+    // THEN the third stop moves up to the second's position
+    expect(stops?.map(({ position }) => position)).toStrictEqual([
+      0, 0.2, 0.2, 1,
+    ]);
+  });
+
+  it("keeps a transparent stop, in its neighbour's colour", () => {
+    // GIVEN white fading to transparent black, as browsers report `transparent`
+    // WHEN parsing the stops
+    const stops = parseStops(["white", "rgba(0, 0, 0, 0)"], whiteOrClear);
+
+    // THEN the fade ends in white at no opacity, not black
+    expect(stops?.at(1)?.color).toStrictEqual({ r: 1, g: 1, b: 1, a: 0 });
   });
 
   it("needs two colours it can resolve", () => {

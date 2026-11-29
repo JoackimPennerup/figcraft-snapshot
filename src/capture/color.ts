@@ -88,3 +88,22 @@ export const cssColor = (value: string) => {
 
   return color === null || color.a === 0 ? null : color;
 };
+
+/**
+ * A CSS colour as RGBA, fully transparent ones included (a gradient fading out needs its
+ * transparent stops); `null` for what isn't a colour.
+ *
+ * @param value - Any CSS colour.
+ * @returns Each channel from 0 to 1, or `null`.
+ */
+export const stopColor = (value: string) => {
+  const css = value.trim();
+
+  if (css === "transparent") {
+    return { r: 0, g: 0, b: 0, a: 0 } satisfies Rgba;
+  }
+
+  return (
+    parseRgb(css) ?? (CSS.supports("color", css) ? canvasColor(css) : null)
+  );
+};

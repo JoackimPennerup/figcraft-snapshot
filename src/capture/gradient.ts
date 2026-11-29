@@ -73,8 +73,62 @@ export const splitTopLevel = (list: string) => {
 };
 
 /**
- * Colour stops (`red`, `red 40%`, `red 12px`) with the colours resolved; stops without a position
- * spread evenly. `length` is the gradient line's length in pixels, for stops placed in pixels.
+ * Stop positions as CSS resolves them: the first defaults to 0 and the last to 1, a position
+ * before an earlier one moves up to it, and stops without one spread evenly between their
+ * neighbours.
+ *
+ * @param given - Each stop's position from 0 to 1, `null` where it has none.
+ * @returns Every stop's position, in order.
+ */
+export const spreadPositions = (given: readonly (number | null)[]) => {
+  const positions = [...given];
+  const last = positions.length - 1;
+  positions[0] ??= 0;
+  positions[last] ??= 1;
+  let floor = 0;
+
+  for (const [i, position] of positions.entries()) {
+    if (position !== null) {
+      floor = Math.max(floor, position);
+      positions[i] = floor;
+    }
+  }
+
+  for (let i = 1; i < last; i += 1) {
+    if (positions[i] === null) {
+      const start = i - 1;
+      let end = i;
+
+      while (positions[end] === null) {
+        end += 1;
+      }
+
+      const from = positions[start] ?? 0;
+      const to = positions[end] ?? 1;
+
+      for (let k = i; k < end; k += 1) {
+        positions[k] = from + ((to - from) * (k - start)) / (end - start);
+      }
+    }
+  }
+
+  return positions.map((position) => position ?? 0);
+};
+
+const clearLike = (stops: readonly { readonly color: Rgba }[], i: number) => {
+  const nearest =
+    stops.slice(0, i).findLast(({ color }) => color.a > 0) ??
+    stops.slice(i + 1).find(({ color }) => color.a > 0);
+
+  return nearest ? { ...nearest.color, a: 0 } : (stops[i]?.color ?? CLEAR);
+};
+
+const CLEAR: Rgba = { r: 0, g: 0, b: 0, a: 0 };
+
+/**
+ * Colour stops (`red`, `red 40%`, `red 12px`) with the colours resolved and positions as CSS
+ * places them. A transparent stop takes its nearest visible neighbour's colour at no opacity, so
+ * the fade stays that colour, as CSS blends it, instead of passing through grey. `length` is the gradient line's length in pixels, for stops placed in pixels.
  * `null` when fewer than two colours resolve.
  *
  * @param parts - The stops, one per item of the gradient's arguments.
@@ -112,15 +166,15 @@ export const parseStops = (
     return null;
   }
 
-  return stops
-    .map(
-      ({ color, position }, i) =>
-        ({
-          color,
-          position: position ?? i / (stops.length - 1),
-        }) satisfies GradientStop
-    )
-    .toSorted((a, b) => a.position - b.position);
+  const positions = spreadPositions(stops.map(({ position }) => position));
+
+  return stops.map(
+    ({ color }, i) =>
+      ({
+        color: color.a > 0 ? color : clearLike(stops, i),
+        position: positions[i] ?? 0,
+      }) satisfies GradientStop
+  );
 };
 
 const sideOf = (

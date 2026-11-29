@@ -1,3 +1,5 @@
+import type { Paint } from "@/src/capture/model";
+import { paintInBox } from "@/src/capture/text-clip";
 import type { Affine } from "@/src/fig/geometry";
 
 /** A width and height in pixels. */
@@ -236,6 +238,40 @@ export const cropTransform = (rect: Rect, box: Size) => {
  */
 export const repeats = (repeat: string) =>
   repeat.split(/\s+/u).some((token) => token !== "no-repeat" && token !== "");
+
+/**
+ * A gradient drawn on one `tile` of a `box`'s background (`background-size` and
+ * `background-position`), mapped onto the whole box: `null` when the tile doesn't repeat and
+ * misses the box, as hover glows waiting off to one side do.
+ *
+ * @param gradient - The gradient paint, on the tile's box.
+ * @param tile - Where the tile is drawn, relative to `box`.
+ * @param box - The box the background paints in.
+ * @param tiled - Whether `background-repeat` repeats the tile.
+ * @returns The paint on the box, or `null`.
+ */
+export const gradientOnBox = (
+  gradient: Paint,
+  tile: Rect,
+  box: Size,
+  tiled: boolean
+) => {
+  const misses =
+    tile.x >= box.w ||
+    tile.y >= box.h ||
+    tile.x + tile.w <= 0 ||
+    tile.y + tile.h <= 0;
+
+  if (!tiled && misses) {
+    return null;
+  }
+
+  return paintInBox(
+    gradient,
+    { x: -tile.x, y: -tile.y, w: box.w, h: box.h },
+    tile
+  );
+};
 
 /**
  * The `background-size` that draws a replaced element's content the way its `object-fit` does,
