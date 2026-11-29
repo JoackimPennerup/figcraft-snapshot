@@ -1,0 +1,75 @@
+name: Bug report
+description: Something pasted wrong, went missing, or the picker misbehaved
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Most bugs depend on one page, so the page and the element are what matter most.
+
+        Some things don't paste yet on purpose (box shadows, rotated elements, `<textarea>` text). Check the [known limits](https://github.com/joaosantos99/figcraft-snapshot/blob/main/AGENTS.md#known-limits) first.
+
+  - type: input
+    id: url
+    attributes:
+      label: Page URL
+      description: The page you picked from. If it's private, attach a small HTML file that shows the problem in the description instead.
+      placeholder: https://example.com/pricing
+    validations:
+      required: true
+
+  - type: textarea
+    id: element
+    attributes:
+      label: Element picked
+      description: Which element you picked, for example "the pricing card in the middle" or a CSS selector.
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: What pasted
+      description: What you got in FigCraft. Screenshots of the page and the paste side by side help most.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+
+  - type: input
+    id: bar
+    attributes:
+      label: What the picker's bar said
+      description: 'The message after copying, such as "Snapshot copied … · 2 things left out" or "Couldn''t copy the snapshot: …".'
+
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version
+      placeholder: Chrome 142, Firefox 145
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Extension version
+      description: Shown on chrome://extensions or about:addons.
+      placeholder: "0.3.1"
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: It isn't one of the known limits
+          required: true
+        - label: I searched the existing issues
+          required: true

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/joaosantos99/figcraft-snapshot/security/advisories/new
+    about: Report it privately here, not in a public issue.
+  - name: A bug in FigCraft itself
+    url: https://github.com/storytold/figcraft/issues
+    about: If the paste is right but FigCraft shows or edits it wrong, report it to FigCraft.
