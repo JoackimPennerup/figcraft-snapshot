@@ -5,13 +5,23 @@ import { defineConfig } from "wxt";
  * can't be scripted). The picker is injected only when the user asks for it, so there are no host
  * permissions; `<all_urls>` is optional, asked for only when a copy meets an iframe from another
  * site, through the Allow button the picker's bar embeds (`allow.html`): the extension's script
- * must run in that frame to read its page.
+ * must run in that frame to read its page. Firefox gets the add-on id AMO signs it under, and
+ * declares that it collects no data.
  */
 export default defineConfig({
   webExt: {
     startUrls: ["https://getartcraft.com/apps/figcraft"],
   },
-  manifest: {
+  manifest: ({ browser }) => ({
+    ...(browser === "firefox" && {
+      browser_specific_settings: {
+        gecko: {
+          id: "figcraft-snapshot@joaosantos99.github.io",
+          strict_min_version: "140.0",
+          data_collection_permissions: { required: ["none"] },
+        },
+      },
+    }),
     name: "FigCraft Snapshot",
     description:
       "Capture any element on a web page and paste it into FigCraft as editable layers.",
@@ -32,5 +42,5 @@ export default defineConfig({
         },
       },
     },
-  },
+  }),
 });
