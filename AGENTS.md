@@ -12,7 +12,7 @@ Notes for anyone (human or agent) working on this repository.
 - Vitest with `@effect/vitest`, happy-dom for DOM tests
 - [Ultracite](https://ultracite.ai) on oxlint (type-aware) and oxfmt, with the opt-in `anti-slop`, `landmines` and TSDoc presets
 - bun; lefthook runs `ultracite fix` on pre-commit and commitlint on commit-msg
-- release-please for versions, `CHANGELOG.md` and GitHub Releases
+- release-please for versions, `CHANGELOG.md` and GitHub Releases; it opens its PR with the `RELEASE_PLEASE_TOKEN` secret (a fine-grained PAT, contents and pull requests write) so CI runs on it
 
 ## Commands
 

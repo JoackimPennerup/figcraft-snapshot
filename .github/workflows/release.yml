@@ -15,8 +15,12 @@ jobs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
     steps:
+      # A PR opened with GITHUB_TOKEN doesn't trigger CI, and main requires CI to pass, so the release
+      # PR is opened with a token of its own (a fine-grained PAT with contents and pull requests write).
       - uses: googleapis/release-please-action@v5
         id: release
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
 
   # A release made with GITHUB_TOKEN doesn't trigger other workflows, so the zips are built here.
   zip:
