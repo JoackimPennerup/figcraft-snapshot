@@ -54,10 +54,44 @@ describe(radiusOf, () => {
     };
 
     // WHEN reading them for a 200px-wide box
-    const radius = radiusOf(style, 200);
+    const radius = radiusOf(style, 200, 100);
 
     // THEN each corner keeps its first value
     expect(radius).toStrictEqual({ tl: 4, tr: 20, br: 8, bl: 0 });
+  });
+
+  it("rounds a pill to half its height when its radii are infinite", () => {
+    // GIVEN Tailwind's rounded-full, `calc(infinity * 1px)` as Chrome computes it
+    const full = "3.35544e+07px";
+
+    const style = {
+      borderTopLeftRadius: full,
+      borderTopRightRadius: full,
+      borderBottomRightRadius: full,
+      borderBottomLeftRadius: full,
+    };
+
+    // WHEN reading them for a 320×40 button
+    const radius = radiusOf(style, 320, 40);
+
+    // THEN every corner is half the height, as the browser scales them down
+    expect(radius).toStrictEqual({ tl: 20, tr: 20, br: 20, bl: 20 });
+  });
+
+  it("scales overlapping radii down together", () => {
+    // GIVEN a 30px and a 10px corner on the same 20px-tall side
+    const style = {
+      borderTopLeftRadius: "30px",
+      borderTopRightRadius: "0px",
+      borderBottomRightRadius: "0px",
+      borderBottomLeftRadius: "10px",
+    };
+
+    // WHEN reading them for a 100×20 box
+    const radius = radiusOf(style, 100, 20);
+
+    // THEN both shrink by the same factor to fit the side
+    expect(radius).toStrictEqual({ tl: 15, tr: 0, br: 0, bl: 5 });
   });
 });
 

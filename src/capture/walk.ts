@@ -204,7 +204,7 @@ const pseudoLayer = (
     name: which,
     ...box,
     opacity: Number.isFinite(opacity) ? opacity : 1,
-    radius: radiusOf(style, box.w),
+    radius: radiusOf(style, box.w, box.h),
     fills,
     stroke,
     positioned: true,
@@ -466,7 +466,7 @@ const placement = (
     w: rect.width,
     h: rect.height,
     opacity: Number.isFinite(opacity) ? opacity : 1,
-    radius: radiusOf(style, rect.width),
+    radius: radiusOf(style, rect.width, rect.height),
     clip: clipsContent({
       overflowX: style.overflowX,
       overflowY: style.overflowY,

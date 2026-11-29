@@ -63,15 +63,13 @@ type TextDecoration = TextStyle["decoration"];
 
 const cornerRadius = (value: string, box: number) => {
   const first = value.split(" ")[0] ?? "";
-  const px = /^(?<px>[\d.]+)px$/iu.exec(first)?.groups?.px;
+  const number = Number.parseFloat(first);
 
-  if (px !== undefined) {
-    return Number.parseFloat(px);
+  if (!Number.isFinite(number) || number <= 0) {
+    return 0;
   }
 
-  const percent = /^(?<percent>[\d.]+)%$/u.exec(first)?.groups?.percent;
-
-  return percent === undefined ? 0 : (box * Number.parseFloat(percent)) / 100;
+  return first.endsWith("%") ? (box * number) / 100 : number;
 };
 
 /** The parts of a computed style that round a box's corners. */
@@ -85,18 +83,38 @@ export type RadiusStyle = Pick<
 
 /**
  * A box's corner radii, from the first value of each corner; percentages resolve against `width`.
+ * Radii that add up to more than a side are scaled down together, as the browser draws them: a
+ * pill's `9999px` (or Tailwind's `calc(infinity * 1px)`, computed as `3.35544e+07px`) rounds to
+ * half its height.
  *
  * @param style - The box's computed style.
  * @param width - The box's width.
+ * @param height - The box's height.
  * @returns The four radii in pixels.
  */
-export const radiusOf = (style: RadiusStyle, width: number) =>
-  ({
-    tl: cornerRadius(style.borderTopLeftRadius, width),
-    tr: cornerRadius(style.borderTopRightRadius, width),
-    br: cornerRadius(style.borderBottomRightRadius, width),
-    bl: cornerRadius(style.borderBottomLeftRadius, width),
-  }) satisfies Radius;
+export const radiusOf = (style: RadiusStyle, width: number, height: number) => {
+  const tl = cornerRadius(style.borderTopLeftRadius, width);
+  const tr = cornerRadius(style.borderTopRightRadius, width);
+  const br = cornerRadius(style.borderBottomRightRadius, width);
+  const bl = cornerRadius(style.borderBottomLeftRadius, width);
+
+  const scale = Math.min(
+    1,
+    ...[
+      [width, tl + tr],
+      [width, bl + br],
+      [height, tl + bl],
+      [height, tr + br],
+    ].map(([side = 0, sum = 0]) => (sum > 0 ? side / sum : 1))
+  );
+
+  return {
+    tl: tl * scale,
+    tr: tr * scale,
+    br: br * scale,
+    bl: bl * scale,
+  } satisfies Radius;
+};
 
 /**
  * How an image fills its layer for an `object-fit`.
