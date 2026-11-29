@@ -1,7 +1,14 @@
-import { describe, expect, it } from "@effect/vitest";
+// @vitest-environment happy-dom
+import { describe, expect, it, vi } from "@effect/vitest";
 
 import { snapNode } from "@/src/capture/model";
-import { lineCount, textElementLayer } from "@/src/capture/text";
+import type { ControlBoxStyle } from "@/src/capture/text";
+import {
+  controlRun,
+  controlTextStyle,
+  lineCount,
+  textElementLayer,
+} from "@/src/capture/text";
 
 const run = (name: string, y: number) =>
   snapNode({ kind: "TEXT", name, x: 2, y, w: 60, h: 20 });
@@ -133,5 +140,84 @@ describe(lineCount, () => {
 
     // THEN there are two
     expect(lines).toBe(2);
+  });
+});
+
+describe(controlRun, () => {
+  const inputStyle: ControlBoxStyle = {
+    borderTopWidth: "1px",
+    borderBottomWidth: "1px",
+    borderLeftWidth: "1px",
+    paddingTop: "0px",
+    paddingBottom: "0px",
+    paddingLeft: "8px",
+    fontSize: "14px",
+    lineHeight: "20px",
+  };
+
+  it("centres a single line in the content box, inside the border", () => {
+    // GIVEN a 32px-tall input with a 1px border and 20px lines
+    const input = document.createElement("input");
+
+    // WHEN placing its text
+    const { box } = controlRun(
+      input,
+      inputStyle,
+      { width: 200, height: 32 },
+      "Go to file"
+    );
+
+    // THEN the line sits in the middle of the 30px content box, past the border and padding
+    expect(box).toStrictEqual({ x: 9, y: 6, w: 191, h: 20 });
+  });
+
+  it("starts a textarea's text at the top of its content box", () => {
+    // GIVEN a 100px-tall textarea with the same border and padding
+    const textarea = document.createElement("textarea");
+
+    // WHEN placing its text
+    const { box, wraps } = controlRun(
+      textarea,
+      inputStyle,
+      { width: 200, height: 100 },
+      "Notes"
+    );
+
+    // THEN it fills the content box from the top, and wraps
+    expect({ box, wraps }).toStrictEqual({
+      box: { x: 9, y: 1, w: 191, h: 98 },
+      wraps: true,
+    });
+  });
+});
+
+describe(controlTextStyle, () => {
+  it("draws an empty field's placeholder in its ::placeholder style", () => {
+    // GIVEN an empty input
+    document.body.innerHTML = '<input placeholder="Search">';
+    const input = document.querySelector("input");
+    const own = input && window.getComputedStyle(input);
+    const computed = vi.spyOn(window, "getComputedStyle");
+
+    // WHEN choosing the style its text is drawn in
+    const style = input && own && controlTextStyle(input, own);
+
+    // THEN it is the placeholder's
+    expect(computed).toHaveBeenLastCalledWith(input, "::placeholder");
+    expect(style).toBe(computed.mock.results.at(-1)?.value);
+    computed.mockRestore();
+  });
+
+  it("draws typed text in the field's own style", () => {
+    // GIVEN an input with a value
+    document.body.innerHTML = '<input placeholder="Search" value="bun">';
+    const input = document.querySelector("input");
+    const own = input && window.getComputedStyle(input);
+
+    // WHEN choosing the style its text is drawn in
+    const style = input && own && controlTextStyle(input, own);
+
+    // THEN it is the field's own
+    expect(style).toBe(own);
   });
 });

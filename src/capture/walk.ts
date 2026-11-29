@@ -35,7 +35,7 @@ import {
   naturalSize,
   urlSource,
 } from "@/src/capture/images";
-import { inlineItems, inlineRun } from "@/src/capture/inline";
+import { inlineItems, inlineRuns } from "@/src/capture/inline";
 import { layoutOf, markFlow, paddingOf } from "@/src/capture/layout";
 import { listOrdinal, markerText } from "@/src/capture/marker";
 import { snapNode } from "@/src/capture/model";
@@ -65,6 +65,7 @@ import {
 import {
   characterStyleOf,
   controlRun,
+  controlTextStyle,
   controlTextShown,
   ownTextNodes,
   textElementLayer,
@@ -480,23 +481,21 @@ const placement = (
   };
 };
 
-const inlineTextLayer = (
+const inlineTextLayers = (
   el: Element,
-  inline: Parameters<typeof inlineRun>[0],
+  inline: Parameters<typeof inlineRuns>[0],
   style: CSSStyleDeclaration,
   rect: DOMRect
 ) => {
   const doc = el.ownerDocument;
 
-  const run = inlineRun(
+  return inlineRuns(
     inline,
     style,
     rect,
     (inner) => characterStyleOf(inner, doc),
     true
-  );
-
-  return run && textLayer(run, style, doc);
+  ).flatMap((run) => textLayer(run, style, doc) ?? []);
 };
 
 const svgImageLayer = async (el: HTMLImageElement, parent: DOMRect) => {
@@ -815,11 +814,7 @@ class Walker {
         node
       );
     } else {
-      const text = inlineTextLayer(el, inline, style, rect);
-
-      if (text) {
-        node.children.push(text);
-      }
+      node.children.push(...inlineTextLayers(el, inline, style, rect));
     }
 
     node.children = [...generated.under, ...node.children, ...generated.over];
@@ -975,9 +970,11 @@ class Walker {
     node: SnapNode
   ) {
     if (control !== null && parent.textNodes.length === 0) {
+      const textStyle = controlTextStyle(el, parent.style);
+
       const text = textLayer(
-        controlRun(el, parent.style, parent.rect, control),
-        parent.style,
+        controlRun(el, parent.style, parent.rect, control, textStyle),
+        textStyle,
         el.ownerDocument
       );
 
@@ -1013,14 +1010,16 @@ class Walker {
       if (isText(child) && texts.has(child)) {
         const doc = el.ownerDocument;
 
-        const run = inlineRun(
+        const runs = inlineRuns(
           [{ node: child, style: parent.style }],
           parent.style,
           parent.rect,
           (inner) => characterStyleOf(inner, doc)
         );
 
-        layer = run ? textLayer(run, parent.style, doc) : null;
+        node.children.push(
+          ...runs.flatMap((run) => textLayer(run, parent.style, doc) ?? [])
+        );
       } else if (isElement(child)) {
         // WARNING: walked one at a time so images enter the archive in document order (stable bytes).
         // oxlint-disable-next-line no-await-in-loop

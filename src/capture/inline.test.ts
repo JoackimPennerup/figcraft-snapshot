@@ -7,11 +7,13 @@ import {
   inlineItems,
   lineNumberer,
   showsNothing,
+  splitIndentedRun,
   styleRuns,
   transformOwned,
 } from "@/src/capture/inline";
 import type { ClipBoxStyle, ComposeItem } from "@/src/capture/inline";
 import type { CharacterStyle } from "@/src/capture/model";
+import type { TextRun } from "@/src/capture/text";
 
 // A computed style that clips in `overflow` and has no borders, for the tests below.
 const clipStyle = (overflow: string) =>
@@ -123,6 +125,21 @@ describe(composeText, () => {
 
     // THEN every unit names its piece, the emoji twice
     expect(text.owners).toStrictEqual([0, 0, 0, 1, 1, 1, 2, 2, 2]);
+  });
+});
+
+describe("composeText with non-breaking spaces", () => {
+  it("keeps runs of non-breaking spaces, which CSS never collapses", () => {
+    // GIVEN two words held apart by three non-breaking spaces
+    const items: ComposeItem[] = [
+      { text: "a\u00A0\u00A0\u00A0b", lines: [0, 0, 0, 0, 0] },
+    ];
+
+    // WHEN composing them
+    const { chars } = composeText(items);
+
+    // THEN every non-breaking space stays
+    expect(chars).toBe("a\u00A0\u00A0\u00A0b");
   });
 });
 
@@ -314,5 +331,46 @@ describe(inlineItems, () => {
 
     // THEN only the shown <br> breaks the line
     expect(items?.filter((item) => item === "break")).toHaveLength(1);
+  });
+});
+
+describe(splitIndentedRun, () => {
+  const run: TextRun = {
+    chars: "sync when\ninstead of",
+    box: { x: 0, y: 0, w: 540, h: 42 },
+    wraps: false,
+    characterStyleIds: [],
+    characterStyles: [],
+  };
+
+  it("splits off a first line that starts after an inline box", () => {
+    // GIVEN a run whose first line starts at 220, past a code span, and wraps to 100
+    const lines = [
+      { left: 220, top: 10, right: 400, bottom: 31 },
+      { left: 100, top: 31, right: 300, bottom: 52 },
+    ];
+
+    // WHEN splitting it in an element at (100, 10)
+    const runs = splitIndentedRun(run, lines, { left: 100, top: 10 });
+
+    // THEN the first line and the rest are placed where the browser drew them
+    expect(runs.map(({ chars, box }) => ({ chars, box }))).toStrictEqual([
+      { chars: "sync when", box: { x: 120, y: 0, w: 180, h: 21 } },
+      { chars: "instead of", box: { x: 0, y: 21, w: 200, h: 21 } },
+    ]);
+  });
+
+  it("keeps a run whose lines start at the same edge", () => {
+    // GIVEN two lines starting at 100
+    const lines = [
+      { left: 100, top: 10, right: 400, bottom: 31 },
+      { left: 100, top: 31, right: 300, bottom: 52 },
+    ];
+
+    // WHEN splitting it
+    const runs = splitIndentedRun(run, lines, { left: 100, top: 10 });
+
+    // THEN it stays one run
+    expect(runs).toStrictEqual([run]);
   });
 });

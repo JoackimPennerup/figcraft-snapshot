@@ -6,7 +6,7 @@ import {
   styleOf,
 } from "@/src/capture/dom";
 import type { CharacterStyle } from "@/src/capture/model";
-import { transformText } from "@/src/capture/style";
+import { textAlignOf, transformText } from "@/src/capture/style";
 import { lineCount } from "@/src/capture/text";
 import type { TextRun } from "@/src/capture/text";
 
@@ -35,6 +35,10 @@ const REPLACED = new Set([
 ]);
 
 const BOX_LAYOUTS = new Set(["flex", "inline-flex", "grid", "inline-grid"]);
+
+const COLLAPSIBLE = /[\t\n\f\r ]/u;
+
+const WORD = /[^\t\n\f\r ]+/gu;
 
 const px = (value: string) => Number.parseFloat(value) || 0;
 
@@ -198,7 +202,7 @@ export const measureLines = (items: readonly InlineItem[]) => {
 
     let shared: number | null = null;
 
-    for (const word of text.matchAll(/\S+/gu)) {
+    for (const word of text.matchAll(WORD)) {
       const starts = codePointStarts(
         text,
         word.index,
@@ -261,7 +265,7 @@ const whiteSpaceRules = (whiteSpace = "normal") => {
 
 const keptRange = (chars: string, kept: readonly boolean[]) => {
   const visible = (unit: number) =>
-    kept[unit] === true || !/\s/u.test(chars[unit] ?? "");
+    kept[unit] === true || !COLLAPSIBLE.test(chars[unit] ?? "");
 
   let start = 0;
   let end = chars.length;
@@ -356,7 +360,7 @@ export const composeText = (items: readonly ComposeItem[]) => {
     for (let i = 0; i < item.text.length;) {
       const char = String.fromCodePoint(item.text.codePointAt(i) ?? 0);
 
-      if (/\s/u.test(char)) {
+      if (COLLAPSIBLE.test(char)) {
         addSpace(char, index, rules);
       } else {
         addVisible(char, index, item.lines[i] ?? null);
@@ -480,6 +484,61 @@ const drawnBox = (items: readonly InlineItem[]) => {
   );
 };
 
+const isPiece = (item: InlineItem): item is Piece => item !== "break";
+
+const edgeSpaceDrawn = (items: readonly InlineItem[], atEnd: boolean) => {
+  const ordered = atEnd ? items.toReversed() : items;
+
+  for (const item of ordered) {
+    if (!isPiece(item)) {
+      return false;
+    }
+
+    const text = item.node.nodeValue ?? "";
+    const units = text.split("").map((unit) => COLLAPSIBLE.test(unit));
+    const visible = atEnd ? units.lastIndexOf(false) : units.indexOf(false);
+
+    const [start, end] = atEnd
+      ? [visible + 1, text.length]
+      : [0, visible === -1 ? text.length : visible];
+
+    if (start < end && !whiteSpaceRules(item.style.whiteSpace).keepsSpaces) {
+      const range = item.node.ownerDocument.createRange();
+      range.setStart(item.node, start);
+      range.setEnd(item.node, end);
+
+      if ([...range.getClientRects()].some((rect) => rect.width > 0)) {
+        return true;
+      }
+    }
+
+    if (visible !== -1) {
+      return false;
+    }
+  }
+
+  return false;
+};
+
+const withDrawnEdgeSpaces = (
+  composed: ComposedText,
+  items: readonly InlineItem[]
+) => {
+  const first = items.findIndex(isPiece);
+  const last = items.findLastIndex(isPiece);
+  const leading = !/^\s/u.test(composed.chars) && edgeSpaceDrawn(items, false);
+  const trailing = !/\s$/u.test(composed.chars) && edgeSpaceDrawn(items, true);
+
+  return {
+    chars: `${leading ? " " : ""}${composed.chars}${trailing ? " " : ""}`,
+    owners: [
+      ...(leading ? [first] : []),
+      ...composed.owners,
+      ...(trailing ? [last] : []),
+    ],
+  } satisfies ComposedText;
+};
+
 /**
  * Whether what the box around drawn characters shows is nothing: the element's own clipping kept
  * it to a sliver (a screen-reader-only run reports full rectangles in a 1px box), or the page
@@ -567,7 +626,7 @@ export const inlineRun = (
     return null;
   }
 
-  const piece = items.find((item): item is Piece => item !== "break");
+  const piece = items.find(isPiece);
   const scrollX = piece?.node.ownerDocument.defaultView?.scrollX ?? 0;
 
   if (showsNothing(box, scrollX) || clippedToNothing(style, rect, box)) {
@@ -588,6 +647,10 @@ export const inlineRun = (
     )
   );
 
+  if (composed.chars === "") {
+    return null;
+  }
+
   const styleAt = (owner: number) => {
     const item = items[owner];
 
@@ -595,7 +658,7 @@ export const inlineRun = (
   };
 
   const text = transformOwned(
-    composed,
+    withDrawnEdgeSpaces(composed, items),
     (owner) => styleAt(owner).textTransform
   );
 
@@ -624,4 +687,143 @@ export const inlineRun = (
     characterStyleIds: runs.ids,
     characterStyles: runs.styles,
   } satisfies TextRun;
+};
+
+interface Edges {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+const lineBoxes = (items: readonly InlineItem[]) => {
+  const place = lineNumberer();
+  const boxes: Edges[] = [];
+
+  for (const item of items) {
+    if (!isPiece(item)) {
+      continue;
+    }
+
+    const range = item.node.ownerDocument.createRange();
+    range.selectNodeContents(item.node);
+
+    for (const rect of range.getClientRects()) {
+      if (rect.width > 0) {
+        const line = place(rect);
+        const box = boxes[line];
+
+        boxes[line] = box
+          ? {
+              left: Math.min(box.left, rect.left),
+              top: Math.min(box.top, rect.top),
+              right: Math.max(box.right, rect.right),
+              bottom: Math.max(box.bottom, rect.bottom),
+            }
+          : {
+              left: rect.left,
+              top: rect.top,
+              right: rect.right,
+              bottom: rect.bottom,
+            };
+      }
+    }
+  }
+
+  return boxes;
+};
+
+const unionOf = (boxes: readonly Edges[]) => ({
+  left: Math.min(...boxes.map((box) => box.left)),
+  top: Math.min(...boxes.map((box) => box.top)),
+  right: Math.max(...boxes.map((box) => box.right)),
+  bottom: Math.max(...boxes.map((box) => box.bottom)),
+});
+
+/**
+ * The lines of a left-aligned run, split where its first line starts right of the others: text
+ * that follows an inline box (a padded `<code>`, a badge) on its line and wraps. FigCraft starts
+ * every line of a text layer at the same left edge, so that first line becomes a layer of its own,
+ * placed where the browser drew it, and the lines after it another.
+ *
+ * @param run - The run, its lines ending in line breaks.
+ * @param lines - The box around each line the browser drew it on, in page coordinates.
+ * @param rect - The element's border box, which the run's box is relative to.
+ * @returns The run, or its first line and the rest.
+ */
+export const splitIndentedRun = (
+  run: TextRun,
+  lines: readonly Edges[],
+  rect: Pick<DOMRect, "left" | "top">
+) => {
+  const [first, ...rest] = lines;
+  const breakAt = run.chars.indexOf("\n");
+
+  if (
+    first === undefined ||
+    rest.length === 0 ||
+    breakAt === -1 ||
+    run.chars.split("\n").length !== lines.length ||
+    first.left <= unionOf(rest).left + 1
+  ) {
+    return [run];
+  }
+
+  const placed = (box: Edges) => ({
+    x: box.left - rect.left,
+    y: box.top - rect.top,
+    w: box.right - box.left,
+    h: box.bottom - box.top,
+  });
+
+  const ids = (start: number, end?: number) =>
+    run.characterStyleIds.length === 0
+      ? []
+      : run.characterStyleIds.slice(start, end);
+
+  return [
+    {
+      ...run,
+      chars: run.chars.slice(0, breakAt),
+      box: placed(first),
+      characterStyleIds: ids(0, breakAt),
+    },
+    {
+      ...run,
+      chars: run.chars.slice(breakAt + 1),
+      box: placed(unionOf(rest)),
+      characterStyleIds: ids(breakAt + 1),
+    },
+  ] satisfies TextRun[];
+};
+
+/**
+ * `items` as text layers' runs: one, as {@link inlineRun} makes it, or, for left-aligned text
+ * whose first line starts right of its others, that line and the rest apart.
+ *
+ * @param items - The element's pieces of text and breaks.
+ * @param style - The element's computed style.
+ * @param rect - The element's border box.
+ * @param characterStyleOf - The character style for a computed style.
+ * @param ownsElement - Whether the element holds only this text.
+ * @returns The runs, none when nothing shows.
+ */
+export const inlineRuns = (
+  items: readonly InlineItem[],
+  style: CSSStyleDeclaration,
+  rect: DOMRect,
+  characterStyleOf: (style: CSSStyleDeclaration) => CharacterStyle,
+  ownsElement = false
+) => {
+  const run = inlineRun(items, style, rect, characterStyleOf, ownsElement);
+
+  if (run === null) {
+    return [];
+  }
+
+  const align = textAlignOf(style.textAlign);
+
+  return align === "LEFT" || align === "JUSTIFIED"
+    ? splitIndentedRun(run, lineBoxes(items), rect)
+    : [run];
 };

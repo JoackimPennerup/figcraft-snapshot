@@ -124,36 +124,83 @@ export interface TextRun {
   readonly characterStyles: readonly CharacterStyle[];
 }
 
+const px = (value: string) => Number.parseFloat(value) || 0;
+
+/** The parts of a computed style that place a form control's text. */
+export type ControlBoxStyle = Pick<
+  CSSStyleDeclaration,
+  | "borderTopWidth"
+  | "borderBottomWidth"
+  | "borderLeftWidth"
+  | "paddingTop"
+  | "paddingBottom"
+  | "paddingLeft"
+  | "fontSize"
+  | "lineHeight"
+>;
+
 /**
- * A form control's text, placed inside its padding.
+ * A form control's text, placed inside its border and padding: a `<textarea>`'s from the top, a
+ * single line centred in the content box, where the browser draws it.
  *
  * @param el - The form control.
  * @param style - Its computed style.
  * @param rect - Its border box.
  * @param control - The text it shows.
+ * @param textStyle - The computed style its text is drawn in, whose font and line height place it.
  * @returns The run, its whitespace collapsed; a `<textarea>`'s wraps.
  */
 export const controlRun = (
   el: Element,
-  style: CSSStyleDeclaration,
-  rect: DOMRect,
-  control: string
+  style: ControlBoxStyle,
+  rect: Pick<DOMRect, "width" | "height">,
+  control: string,
+  textStyle: Pick<CSSStyleDeclaration, "fontSize" | "lineHeight"> = style
 ) => {
-  const left = Number.parseFloat(style.paddingLeft) || 0;
-  const top = Number.parseFloat(style.paddingTop) || 0;
+  const left = px(style.borderLeftWidth) + px(style.paddingLeft);
+  const top = px(style.borderTopWidth) + px(style.paddingTop);
+  const bottom = px(style.borderBottomWidth) + px(style.paddingBottom);
+  const content = Math.max(0, rect.height - top - bottom);
+  const wraps = isTextArea(el);
+  const size = Number.parseFloat(textStyle.fontSize) || 16;
+
+  const line = Math.min(
+    content,
+    Number.parseFloat(textStyle.lineHeight) || size * 1.2
+  );
 
   return {
     chars: control.replaceAll(/\s+/gu, " ").trim(),
     box: {
       x: left,
-      y: top,
+      y: wraps ? top : top + (content - line) / 2,
       w: Math.max(1, rect.width - left),
-      h: rect.height - top,
+      h: wraps ? content : line,
     },
-    wraps: isTextArea(el),
+    wraps,
     characterStyleIds: [],
     characterStyles: [],
   } satisfies TextRun;
+};
+
+/**
+ * The style a form control draws its text in: its `::placeholder`'s while it shows its
+ * placeholder, which pages colour apart from typed text, else its own.
+ *
+ * @param el - The form control.
+ * @param style - Its computed style.
+ * @returns The computed style its text is drawn in.
+ */
+export const controlTextStyle = (el: Element, style: CSSStyleDeclaration) => {
+  const showsPlaceholder =
+    (isInput(el) || isTextArea(el)) && el.value === "" && el.placeholder !== "";
+
+  return showsPlaceholder
+    ? (el.ownerDocument.defaultView ?? window).getComputedStyle(
+        el,
+        "::placeholder"
+      )
+    : style;
 };
 
 /**
