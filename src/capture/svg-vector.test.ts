@@ -326,6 +326,21 @@ describe(svgMarkupNodes, () => {
     expect(vector.fills[0]).toMatchObject({ type: "SOLID" });
   });
 
+  it("colours shapes from the SVG file's own style sheet", () => {
+    // GIVEN the markup of an SVG file whose path takes its fill from a class rule
+    const markup =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><style>.st0{fill:rgb(149, 191, 71);}</style><path class="st0" d="M0 0L10 0L10 10Z"/></svg>';
+
+    // WHEN it becomes vector layers in a box
+    const nodes = svgMarkupNodes(markup, BOX);
+
+    // THEN the path is green, not the default black
+    expect(oneVector(nodes).fills[0]).toMatchObject({
+      type: "SOLID",
+      color: { r: 0x95 / 255, g: 0xbf / 255, b: 0x47 / 255 },
+    });
+  });
+
   it("gives up on markup that isn't an SVG", () => {
     // GIVEN markup of a broken document
     // WHEN it becomes vector layers

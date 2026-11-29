@@ -7,6 +7,7 @@ import {
   isRasterImage,
   standaloneSvg,
   urlSource,
+  videoSource,
 } from "@/src/capture/images";
 
 // A fetch that never answers, only rejecting when its request is aborted.
@@ -37,6 +38,38 @@ describe(urlSource, () => {
 
     // THEN the image is left out instead of holding up the capture
     expect(paint).toBeNull();
+  });
+});
+
+describe(videoSource, () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("falls back to the poster of a video with no frame yet", async () => {
+    // GIVEN a video that hasn't loaded, with a PNG poster
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+    const fetched: string[] = [];
+
+    vi.stubGlobal("fetch", async (url: string) => {
+      fetched.push(url);
+
+      return await Promise.resolve(
+        new Response(png, { headers: { "content-type": "image/png" } })
+      );
+    });
+
+    const video = document.createElement("video");
+    video.poster = "https://cdn.example/poster.png";
+
+    // WHEN reading its image
+    const bytes = await videoSource(video)();
+
+    // THEN the poster is fetched and its bytes come back
+    expect([fetched, bytes]).toStrictEqual([
+      ["https://cdn.example/poster.png"],
+      png,
+    ]);
   });
 });
 

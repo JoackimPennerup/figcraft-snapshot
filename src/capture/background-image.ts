@@ -236,3 +236,34 @@ export const cropTransform = (rect: Rect, box: Size) => {
  */
 export const repeats = (repeat: string) =>
   repeat.split(/\s+/u).some((token) => token !== "no-repeat" && token !== "");
+
+/**
+ * The `background-size` that draws a replaced element's content the way its `object-fit` does,
+ * for `imageRect`: `scale-down` shrinks like `contain` only when the content is larger than the
+ * box, else keeps its own size like `none`.
+ *
+ * @param objectFit - The computed `object-fit`.
+ * @param natural - The content's own size.
+ * @param box - The element's box.
+ * @returns The equivalent `background-size`.
+ */
+export const objectFitSize = (objectFit: string, natural: Size, box: Size) => {
+  switch (objectFit) {
+    case "contain":
+    case "cover": {
+      return objectFit;
+    }
+
+    case "none": {
+      return "auto";
+    }
+
+    case "scale-down": {
+      return natural.w > box.w || natural.h > box.h ? "contain" : "auto";
+    }
+
+    default: {
+      return "100% 100%";
+    }
+  }
+};

@@ -964,5 +964,15 @@ export const svgMarkupNodes = (
     return null;
   }
 
-  return trySvgVectorNodes(root, box);
+  const host = document.createElement("div");
+  host.style.cssText = `all: initial; position: fixed; left: -100000px; top: 0; width: ${box.width}px; height: ${box.height}px; overflow: hidden; pointer-events: none;`;
+  const svg = document.importNode(root, true);
+  host.attachShadow({ mode: "closed" }).append(svg);
+  document.documentElement.append(host);
+
+  try {
+    return trySvgVectorNodes(svg, box);
+  } finally {
+    host.remove();
+  }
 };

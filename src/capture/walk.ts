@@ -7,6 +7,7 @@ import {
 import {
   cropTransform,
   backgroundLayers,
+  objectFitSize,
   layerAt,
   imageRect,
   repeats,
@@ -19,11 +20,13 @@ import {
   isIframe,
   isImage,
   isText,
+  isVideo,
   styleOf,
 } from "@/src/capture/dom";
 import { holdsFixed, liftedLayer } from "@/src/capture/fixed";
 import { textWidth } from "@/src/capture/fonts";
 import { backgroundUrl, gradientPaint } from "@/src/capture/gradient";
+import type { ImageSource } from "@/src/capture/images";
 import {
   ImageStore,
   canvasSource,
@@ -32,6 +35,7 @@ import {
   maskedColorSource,
   naturalSize,
   urlSource,
+  videoSource,
 } from "@/src/capture/images";
 import { inlineItems, inlineRuns } from "@/src/capture/inline";
 import { layoutOf, markFlow, paddingOf } from "@/src/capture/layout";
@@ -114,6 +118,9 @@ const TOO_DEEP = `layers nested more than ${MAX_DEPTH} deep were left out`;
 export const OTHER_SITE_FRAME = "iframes from other sites were left out";
 
 const TURNED = "rotated or skewed elements were pasted straight";
+
+const CANVAS_LEFT_OUT =
+  "a canvas was left out (blank or WebGL, which the browser doesn't keep to read)";
 
 const IMAGE_LEFT_OUT =
   "an image was left out (cross-origin without CORS, or too slow)";
@@ -835,12 +842,47 @@ class Walker {
     return paints;
   }
 
+  async objectPaint(
+    el: HTMLImageElement | HTMLVideoElement,
+    source: ImageSource,
+    style: CSSStyleDeclaration
+  ) {
+    const paint = await this.images.paint(source, "STRETCH");
+
+    if (!paint) {
+      return null;
+    }
+
+    const rect = el.getBoundingClientRect();
+    const box = { w: rect.width, h: rect.height };
+
+    const own = isVideo(el)
+      ? { w: el.videoWidth, h: el.videoHeight }
+      : { w: el.naturalWidth, h: el.naturalHeight };
+
+    const natural =
+      own.w > 0 && own.h > 0 ? own : await this.images.pixelSize(paint.hashHex);
+
+    if (natural === null) {
+      return {
+        ...paint,
+        scaleMode: scaleModeOf(style.objectFit),
+      } satisfies Paint;
+    }
+
+    const drawn = imageRect(
+      objectFitSize(style.objectFit, natural, box),
+      style.objectPosition,
+      box,
+      natural
+    );
+
+    return { ...paint, transform: cropTransform(drawn, box) } satisfies Paint;
+  }
+
   async contentPaint(el: Element, style: CSSStyleDeclaration) {
     if (isImage(el)) {
-      const paint = await this.images.paint(
-        imageElementSource(el),
-        scaleModeOf(style.objectFit)
-      );
+      const paint = await this.objectPaint(el, imageElementSource(el), style);
 
       if (!paint) {
         this.#warnings.push(IMAGE_LEFT_OUT);
@@ -850,7 +892,23 @@ class Walker {
     }
 
     if (isCanvas(el)) {
-      return await this.images.paint(canvasSource(el), "FILL");
+      const paint = await this.images.paint(canvasSource(el), "FILL");
+
+      if (!paint) {
+        this.#warnings.push(CANVAS_LEFT_OUT);
+      }
+
+      return paint;
+    }
+
+    if (isVideo(el)) {
+      const paint = await this.objectPaint(el, videoSource(el), style);
+
+      if (!paint && (el.poster !== "" || el.readyState > 0)) {
+        this.#warnings.push(IMAGE_LEFT_OUT);
+      }
+
+      return paint;
     }
 
     return null;

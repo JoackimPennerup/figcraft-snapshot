@@ -304,14 +304,77 @@ export const imageElementSource = (image: HTMLImageElement) => async () => {
   return src === "" ? null : await urlSource(src)();
 };
 
+const HAVE_CURRENT_DATA = 2;
+
+const videoFrame = (video: HTMLVideoElement) => {
+  if (video.readyState < HAVE_CURRENT_DATA || video.videoWidth <= 0) {
+    return null;
+  }
+
+  try {
+    return canvasPng((canvas) => {
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      canvas.getContext("2d")?.drawImage(video, 0, 0);
+    });
+  } catch {
+    return null;
+  }
+};
+
 /**
- * A `<canvas>` as it shows now, as a PNG.
+ * A `<video>`'s frame as it shows now, else (no frame yet, or cross-origin, which taints the
+ * canvas) its poster, fetched from its source.
+ *
+ * @param video - A video of the page.
+ * @returns A source for its bytes.
+ */
+export const videoSource = (video: HTMLVideoElement) => async () => {
+  const frame = videoFrame(video);
+
+  if (frame !== null) {
+    return frame;
+  }
+
+  return video.poster === "" ? null : await urlSource(video.poster)();
+};
+
+const isBlank = (canvas: HTMLCanvasElement) => {
+  if (canvas.width === 0 || canvas.height === 0) {
+    return true;
+  }
+
+  const copy = document.createElement("canvas");
+  copy.width = canvas.width;
+  copy.height = canvas.height;
+  const context = copy.getContext("2d", { willReadFrequently: true });
+
+  if (context === null) {
+    return false;
+  }
+
+  context.drawImage(canvas, 0, 0);
+  const { data } = context.getImageData(0, 0, copy.width, copy.height);
+
+  for (let alpha = 3; alpha < data.length; alpha += 4) {
+    if (data[alpha] !== 0) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+/**
+ * A `<canvas>` as it shows now, as a PNG; `null` when it reads back blank, as a WebGL canvas does
+ * once the browser has shown its frame (it keeps no pixels to read without
+ * `preserveDrawingBuffer`).
  *
  * @param canvas - A canvas of the page.
  * @returns A source for its PNG bytes.
  */
 export const canvasSource = (canvas: HTMLCanvasElement) => () =>
-  dataUriBytes(canvas.toDataURL("image/png"));
+  isBlank(canvas) ? null : dataUriBytes(canvas.toDataURL("image/png"));
 
 const utf8Base64 = (text: string) => {
   let binary = "";

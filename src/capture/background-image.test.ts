@@ -1,10 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
 
 import {
-  cropTransform,
   backgroundLayers,
-  layerAt,
+  cropTransform,
   imageRect,
+  layerAt,
+  objectFitSize,
   repeats,
 } from "@/src/capture/background-image";
 
@@ -145,5 +146,33 @@ describe(repeats, () => {
 
     // THEN only no-repeat doesn't tile
     expect(tiled).toStrictEqual([true, false, true, true, false]);
+  });
+});
+
+describe(objectFitSize, () => {
+  it("shrinks a scale-down logo larger than its box like contain, placed by object-position", () => {
+    // GIVEN a 484×480 logo in a 346×48 box, scaled down and placed at its left
+    const box = { w: 346, h: 48 };
+    const natural = { w: 484, h: 480 };
+
+    // WHEN drawing it the way object-fit does
+    const rect = imageRect(
+      objectFitSize("scale-down", natural, box),
+      "0% 50%",
+      box,
+      natural
+    );
+
+    // THEN it fits the box's height, at its left edge
+    expect(rect).toMatchObject({ x: 0, y: 0, h: 48 });
+  });
+
+  it("keeps a scale-down icon smaller than its box at its own size", () => {
+    // GIVEN a 24×24 icon in a 100×100 box
+    // WHEN reading the size object-fit draws it at
+    // THEN it is its own size
+    expect(
+      objectFitSize("scale-down", { w: 24, h: 24 }, { w: 100, h: 100 })
+    ).toBe("auto");
   });
 });

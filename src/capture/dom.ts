@@ -48,6 +48,15 @@ export const isCanvas = (el: Element): el is HTMLCanvasElement =>
   isHtmlElement(el) && el.tagName === "CANVAS";
 
 /**
+ * Whether `el` is a `<video>`, from any window.
+ *
+ * @param el - Any element.
+ * @returns Whether it is a `<video>`.
+ */
+export const isVideo = (el: Element): el is HTMLVideoElement =>
+  isHtmlElement(el) && el.tagName === "VIDEO";
+
+/**
  * Whether `el` is a `<select>`, from any window.
  *
  * @param el - Any element.
