@@ -1,4 +1,4 @@
-import type { SnapNode } from "@/src/capture/model";
+import type { Layout, SnapNode } from "@/src/capture/model";
 
 /** The parts of a computed style that say where an element paints among its siblings. */
 export type StackStyle = Pick<
@@ -136,4 +136,36 @@ export const paintOrdered = (
     ...(sorted[0] ?? []),
     ...flow.flatMap((item, i) => [item, ...(sorted[i + 1] ?? [])]),
   ].map(({ node }) => node);
+};
+
+/**
+ * Stands absolute the flow layers of an auto layout that take no room (no width or no height) and
+ * only hold other layers, like a static `<span>` around an absolutely positioned picture: auto
+ * layout keeps flow layers in page order, while an absolute one moves to where its content paints.
+ * Only where the layout stays the same: with no gap along the flow, or at either end of it.
+ *
+ * @param children - The frame's layers, in page order; changed in place.
+ * @param layout - The frame's auto layout.
+ */
+export const standAsideEmpty = (
+  children: readonly SnapNode[],
+  layout: Layout | null
+) => {
+  if (layout === null || layout.mode === "GRID") {
+    return;
+  }
+
+  const flow = children.filter((child) => !child.positioned);
+
+  for (const [i, child] of flow.entries()) {
+    const atEnd = i === 0 || i === flow.length - 1;
+
+    if (
+      (child.w === 0 || child.h === 0) &&
+      child.children.length > 0 &&
+      (layout.gap === 0 || atEnd)
+    ) {
+      child.positioned = true;
+    }
+  }
 };

@@ -1,6 +1,11 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from "@effect/vitest";
 
-import { nearestColor, onBackground } from "@/src/capture/background";
+import {
+  nearestColor,
+  onBackground,
+  pageCanvasColor,
+} from "@/src/capture/background";
 import { snapNode } from "@/src/capture/model";
 import type { Rgba } from "@/src/capture/model";
 
@@ -59,5 +64,18 @@ describe(onBackground, () => {
 
     // THEN its own fill stays
     expect(placed.fills).toStrictEqual([white]);
+  });
+});
+
+describe(pageCanvasColor, () => {
+  it("leaves no probe behind in the page", () => {
+    // GIVEN a page
+    const before = document.documentElement.children.length;
+
+    // WHEN reading its canvas colour
+    pageCanvasColor(document);
+
+    // THEN the page holds the same elements as before
+    expect(document.documentElement.children).toHaveLength(before);
   });
 });

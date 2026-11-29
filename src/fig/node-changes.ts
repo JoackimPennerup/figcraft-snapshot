@@ -100,7 +100,7 @@ const strokeFields = (node: SnapNode) => {
 
   const uniform = {
     strokeWeight: stroke.weight,
-    strokeAlign: node.kind === "VECTOR" ? "CENTER" : "INSIDE",
+    strokeAlign: node.kind === "VECTOR" ? "CENTER" : (stroke.align ?? "INSIDE"),
     strokeJoin: stroke.join ?? "MITER",
     strokeCap: stroke.cap ?? "NONE",
     miterLimit: 4,
@@ -445,7 +445,7 @@ export const nodeChanges = (root: SnapNode, documentName: string) => {
       visible: true,
       locked: false,
       opacity: node.opacity,
-      blendMode: "NORMAL",
+      blendMode: node.blend,
       size: vector(node.w, node.h),
       transform: translate(node.x, node.y),
       fillPaints: fills.map(paintFields),

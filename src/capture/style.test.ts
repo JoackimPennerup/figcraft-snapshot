@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 
 import {
+  blendOf,
   faceStyle,
   isCollapsed,
   isTurned,
@@ -234,5 +235,21 @@ describe(isCollapsed, () => {
 
     // THEN only the zero scales do
     expect(collapsed).toStrictEqual([true, false, true, false]);
+  });
+});
+
+describe(blendOf, () => {
+  it("names an overlay blend as FigCraft does", () => {
+    // GIVEN a grain texture blended with overlay
+    // WHEN reading its blend mode
+    // THEN it is OVERLAY
+    expect(blendOf("overlay")).toBe("OVERLAY");
+  });
+
+  it("blends normally by default", () => {
+    // GIVEN the default mix-blend-mode
+    // WHEN reading its blend mode
+    // THEN it is NORMAL
+    expect(blendOf("normal")).toBe("NORMAL");
   });
 });

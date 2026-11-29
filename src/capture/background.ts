@@ -57,3 +57,38 @@ export const onBackground = (root: SnapNode, color: Rgba) => {
 
   return root;
 };
+
+const topDocument = (doc: Document) => {
+  let top = doc;
+
+  for (
+    let frame = top.defaultView?.frameElement;
+    frame;
+    frame = top.defaultView?.frameElement
+  ) {
+    top = frame.ownerDocument;
+  }
+
+  return top;
+};
+
+/**
+ * The colour the browser paints the page's canvas with where nothing else paints: the `Canvas`
+ * system colour for the root's colour scheme, white for a light page.
+ *
+ * @param doc - The document of the picked element; a same-site iframe's leads to the page's.
+ * @returns The canvas colour, or `null` when it can't be read.
+ */
+export const pageCanvasColor = (doc: Document) => {
+  const top = topDocument(doc);
+  const probe = top.createElement("div");
+  probe.style.cssText =
+    "all: initial; color-scheme: inherit; background-color: Canvas; position: fixed;";
+  top.documentElement.append(probe);
+
+  try {
+    return cssColor(styleOf(probe).backgroundColor);
+  } finally {
+    probe.remove();
+  }
+};

@@ -1,4 +1,5 @@
 import type {
+  BlendMode,
   Radius,
   Rgba,
   ScaleMode,
@@ -131,6 +132,35 @@ export const scaleModeOf = (objectFit: string) => {
     ? ("STRETCH" satisfies ScaleMode)
     : ("FILL" satisfies ScaleMode);
 };
+
+const BLEND_MODES = new Map<string, BlendMode>([
+  ["multiply", "MULTIPLY"],
+  ["screen", "SCREEN"],
+  ["overlay", "OVERLAY"],
+  ["darken", "DARKEN"],
+  ["lighten", "LIGHTEN"],
+  ["color-dodge", "COLOR_DODGE"],
+  ["color-burn", "COLOR_BURN"],
+  ["hard-light", "HARD_LIGHT"],
+  ["soft-light", "SOFT_LIGHT"],
+  ["difference", "DIFFERENCE"],
+  ["exclusion", "EXCLUSION"],
+  ["hue", "HUE"],
+  ["saturation", "SATURATION"],
+  ["color", "COLOR"],
+  ["luminosity", "LUMINOSITY"],
+  ["plus-lighter", "LINEAR_DODGE"],
+  ["plus-darker", "LINEAR_BURN"],
+]);
+
+/**
+ * A layer's blend mode for a `mix-blend-mode`.
+ *
+ * @param mixBlendMode - The computed `mix-blend-mode`.
+ * @returns The blend mode, `NORMAL` by default.
+ */
+export const blendOf = (mixBlendMode: string) =>
+  BLEND_MODES.get(mixBlendMode.trim()) ?? ("NORMAL" satisfies BlendMode);
 
 /**
  * A text layer's horizontal alignment for a `text-align`.

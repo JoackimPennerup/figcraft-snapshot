@@ -54,6 +54,8 @@ export interface Stroke {
   readonly join?: "MITER" | "BEVEL" | "ROUND";
   /** On a vector: the SVG shape's dash pattern, in pixels. */
   readonly dash?: readonly number[];
+  /** On a frame: where the stroke sits, inside the box (borders) unless set. */
+  readonly align?: "INSIDE" | "OUTSIDE";
 }
 
 /** One filled area of a vector network: its loops' segments, and how they wind. */
@@ -199,6 +201,27 @@ export interface TextStyle extends CharacterStyle {
   readonly characterStyles: readonly CharacterStyle[];
 }
 
+/** How a layer blends with what is under it, as FigCraft names `mix-blend-mode`s. */
+export type BlendMode =
+  | "NORMAL"
+  | "DARKEN"
+  | "MULTIPLY"
+  | "LINEAR_BURN"
+  | "COLOR_BURN"
+  | "LIGHTEN"
+  | "SCREEN"
+  | "LINEAR_DODGE"
+  | "COLOR_DODGE"
+  | "OVERLAY"
+  | "SOFT_LIGHT"
+  | "HARD_LIGHT"
+  | "DIFFERENCE"
+  | "EXCLUSION"
+  | "HUE"
+  | "SATURATION"
+  | "COLOR"
+  | "LUMINOSITY";
+
 /** The kinds of layer the capture makes. */
 export type NodeKind = "FRAME" | "TEXT" | "ROUNDED_RECTANGLE" | "VECTOR";
 
@@ -211,6 +234,8 @@ export interface SnapNode {
   w: number;
   h: number;
   opacity: number;
+  /** `mix-blend-mode`. */
+  blend: BlendMode;
   fills: Paint[];
   stroke: Stroke | null;
   radius: Radius;
@@ -255,6 +280,7 @@ export const snapNode = (fields: Partial<SnapNode>) => {
     w: 0,
     h: 0,
     opacity: 1,
+    blend: "NORMAL",
     fills: [],
     stroke: null,
     radius: NO_RADIUS,

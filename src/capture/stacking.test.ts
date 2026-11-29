@@ -5,8 +5,9 @@ import type { SnapNode } from "@/src/capture/model";
 import {
   isStackingContext,
   ownPaintOrder,
-  paintOrderOf,
   paintOrdered,
+  paintOrderOf,
+  standAsideEmpty,
 } from "@/src/capture/stacking";
 import type { StackStyle } from "@/src/capture/stacking";
 
@@ -136,5 +137,55 @@ describe(paintOrdered, () => {
 
     // THEN the top one paints last and the rest keep page order
     expect(names(ordered)).toStrictEqual(["a", "b", "top"]);
+  });
+});
+
+describe(standAsideEmpty, () => {
+  const ROW = {
+    mode: "HORIZONTAL",
+    gap: 0,
+    crossGap: 0,
+    padding: [0, 0, 0, 0],
+    mainAlign: "MIN",
+    crossAlign: "MIN",
+    stretchChildren: false,
+    wrap: false,
+    hug: false,
+  } as const;
+
+  it("stands absolute a flow wrapper with no size around a positioned picture", () => {
+    // GIVEN a text column, then a 0×0 span holding an absolute figure, in a row without gaps
+    const column = snapNode({ name: "column", w: 200, h: 300 });
+
+    const picture = snapNode({
+      name: "figure",
+      w: 260,
+      h: 400,
+      positioned: true,
+    });
+
+    const wrapper = snapNode({ name: "span", children: [picture] });
+
+    // WHEN standing aside the layers that take no room
+    standAsideEmpty([column, wrapper], ROW);
+
+    // THEN only the wrapper is positioned
+    expect([column.positioned, wrapper.positioned]).toStrictEqual([
+      false,
+      true,
+    ]);
+  });
+
+  it("keeps an empty wrapper between two layers in flow when the row has a gap", () => {
+    // GIVEN an empty wrapper between two boxes, in a row with an 8px gap
+    const first = snapNode({ w: 10, h: 10 });
+    const wrapper = snapNode({ children: [snapNode({ positioned: true })] });
+    const last = snapNode({ w: 10, h: 10 });
+
+    // WHEN standing aside the layers that take no room
+    standAsideEmpty([first, wrapper, last], { ...ROW, gap: 8 });
+
+    // THEN it stays in flow, where its gap keeps the boxes apart
+    expect(wrapper.positioned).toBeFalsy();
   });
 });

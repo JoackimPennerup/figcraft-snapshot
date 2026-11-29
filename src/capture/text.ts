@@ -382,6 +382,7 @@ export const textElementLayer = (node: SnapNode) => {
   only.x += node.x;
   only.y += node.y;
   only.opacity *= node.opacity;
+  only.blend = node.blend;
   only.positioned = node.positioned;
   only.paintOrder = node.paintOrder;
 

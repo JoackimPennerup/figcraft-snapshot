@@ -3,6 +3,7 @@ import {
   ancestorBackgrounds,
   nearestColor,
   onBackground,
+  pageCanvasColor,
 } from "@/src/capture/background";
 import {
   cropTransform,
@@ -51,13 +52,16 @@ import type {
 } from "@/src/capture/model";
 import { pseudoBox } from "@/src/capture/pseudo";
 import { revealPage, scrolledTo } from "@/src/capture/reveal";
+import { ringStroke } from "@/src/capture/shadow";
 import {
   isStackingContext,
   ownPaintOrder,
   paintOrderOf,
   paintOrdered,
+  standAsideEmpty,
 } from "@/src/capture/stacking";
 import {
+  blendOf,
   isCollapsed,
   isTurned,
   radiusOf,
@@ -511,7 +515,7 @@ const inlineOf = (
 ) => (control === null ? inlineItems(el, style) : null);
 
 const drawnStroke = (style: CSSStyleDeclaration, scale: number) =>
-  scaledStroke(strokeOf(style), scale);
+  scaledStroke(strokeOf(style) ?? ringStroke(style.boxShadow), scale);
 
 const placement = (
   el: Element,
@@ -532,6 +536,7 @@ const placement = (
     w: rect.width,
     h: rect.height,
     opacity: Number.isFinite(opacity) ? opacity : 1,
+    blend: blendOf(style.mixBlendMode),
     radius: drawnRadius(style, rect, scale),
     clip: clipsContent({
       overflowX: style.overflowX,
@@ -1135,6 +1140,7 @@ class Walker {
         layout,
         scaledPadding(paddingOf(style), scale)
       );
+      standAsideEmpty(node.children, node.layout);
       node.children = paintOrdered(node.children, node.layout !== null);
     }
 
@@ -1385,7 +1391,11 @@ export const captureElement = async (el: Element, readFrame?: ReadFrame) => {
     throw new Error("nothing to capture");
   }
 
-  const behind = nearestColor(ancestorBackgrounds(el));
+  const behind = nearestColor([
+    ...ancestorBackgrounds(el),
+    pageCanvasColor(el.ownerDocument),
+  ]);
+
   const root = behind === null ? layer : onBackground(layer, behind);
   root.name = layerName(el);
 

@@ -105,7 +105,9 @@ Then walk `doc.pages` with `doc.node(id)`: `node.layout` (auto layout mode), `no
 
 ## Known limits
 
-- box shadows and blurs aren't exported
+- box shadows and blurs (`filter`, `backdrop-filter`) aren't exported; a shadow that only spreads (`inset 0 0 0 1px`, Tailwind's `ring-*`) pastes as a stroke, and gradient borders drawn with `mask-composite` don't paste
+- WebGL canvases read back blank once shown (no `preserveDrawingBuffer`) and are left out, counted on the bar
+- `mask-image` pastes only for a background colour masked by an image (icons); gradient masks (fades) are ignored, and the element pastes unmasked
 - `z-index` only reorders positioned (absolute, fixed) layers among their siblings: layers in auto layout flow keep page order, which places them, and a layer lifted by a descendant's `z-index` paints above with all of it. `position: fixed` layers move up to the picked element (or the nearest transformed, filtered or contained ancestor, which holds them in the browser too), out of the clips between, and order there by their own `z-index`, even when an ancestor in between starts a stacking context
 - `::before` / `::after` paste only as painted boxes absolutely positioned in a positioned element (dots, badges); their text (`›`, `|`) and boxes in flow are left out. List markers paste only outside the item, as text where the browser draws them
 - an element clipping one axis only (`overflow-x: clip`) clips both ways when less spills along the other axis than it hides, else not at all
