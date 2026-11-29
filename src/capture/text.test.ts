@@ -2,9 +2,11 @@
 import { describe, expect, it, vi } from "@effect/vitest";
 
 import { snapNode } from "@/src/capture/model";
-import type { ControlBoxStyle } from "@/src/capture/text";
+import type { CharacterStyleSource, ControlBoxStyle } from "@/src/capture/text";
 import {
+  characterStyleOf,
   controlRun,
+  controlText,
   controlTextStyle,
   lineCount,
   textElementLayer,
@@ -219,5 +221,56 @@ describe(controlTextStyle, () => {
 
     // THEN it is the field's own
     expect(style).toBe(own);
+  });
+});
+
+const styled = (overrides: Partial<CharacterStyleSource>) =>
+  ({
+    fontFamily: "Inter",
+    fontWeight: "400",
+    fontStyle: "normal",
+    fontSize: "16px",
+    letterSpacing: "normal",
+    textTransform: "none",
+    textDecorationLine: "none",
+    textDecorationColor: "rgb(0, 0, 0)",
+    color: "rgb(0, 0, 0)",
+    webkitTextFillColor: "rgb(0, 0, 0)",
+    ...overrides,
+  }) satisfies CharacterStyleSource;
+
+describe(characterStyleOf, () => {
+  it("takes the colour from -webkit-text-fill-color, which paints over color", () => {
+    // GIVEN black text whose fill is transparent, as gradient headings make it
+    const style = styled({ webkitTextFillColor: "rgba(0, 0, 0, 0)" });
+
+    // WHEN reading its character style
+    // THEN its colour is transparent
+    expect(characterStyleOf(style, document).color.a).toBe(0);
+  });
+
+  it("leaves out an underline drawn in a transparent colour", () => {
+    // GIVEN an underline only a hover would colour in
+    const style = styled({
+      textDecorationLine: "underline",
+      textDecorationColor: "rgba(0, 0, 0, 0)",
+    });
+
+    // WHEN reading its character style
+    // THEN it has no decoration
+    expect(characterStyleOf(style, document).decoration).toBe("NONE");
+  });
+});
+
+describe(controlText, () => {
+  it("reads a button input's value as its label", () => {
+    // GIVEN an input button labelled Accept
+    const input = document.createElement("input");
+    input.type = "button";
+    input.value = "Accept";
+
+    // WHEN reading the text it shows
+    // THEN it is its value
+    expect(controlText(input)).toBe("Accept");
   });
 });

@@ -202,6 +202,57 @@ describe("styled text runs", () => {
   });
 });
 
+describe("text filled with a background", () => {
+  const GRADIENT = {
+    type: "GRADIENT_LINEAR",
+    stops: [
+      { color: { r: 1, g: 0, b: 0, a: 1 }, position: 0 },
+      { color: { r: 0, g: 0, b: 1, a: 1 }, position: 1 },
+    ],
+    transform: [1, 0, 0, 1, 0, 0],
+    opacity: 1,
+  } as const;
+
+  it("paints a text layer with its own fills over its colour", () => {
+    // GIVEN transparent text filled with a gradient
+    const root = snapNode({
+      kind: "TEXT",
+      fills: [GRADIENT],
+      text: { ...TEXT, color: { r: 0, g: 0, b: 0, a: 0 } },
+    });
+
+    // WHEN turning it into node changes
+    const text = nodeChanges(root, "Snapshot").changes.at(2);
+
+    // THEN its fill is the gradient
+    expect(text).toMatchObject({ fillPaints: [{ type: "GRADIENT_LINEAR" }] });
+  });
+
+  it("lets runs in the layer's colour show the layer's fills", () => {
+    // GIVEN transparent gradient text whose second word is bold in the same colour
+    const clear = { r: 0, g: 0, b: 0, a: 0 };
+    const bold = { ...TEXT, style: "Bold", color: clear };
+
+    const root = snapNode({
+      kind: "TEXT",
+      fills: [GRADIENT],
+      text: {
+        ...TEXT,
+        color: clear,
+        chars: "Hi you",
+        characterStyleIds: [0, 0, 0, 1, 1, 1],
+        characterStyles: [bold],
+      },
+    });
+
+    // WHEN turning it into node changes
+    const text = nodeChanges(root, "Snapshot").changes.at(2);
+
+    // THEN the bold entry has no fill of its own
+    expect(JSON.stringify(text?.textData)).not.toContain("fillPaints");
+  });
+});
+
 describe("deep trees", () => {
   it("emits every layer of a tree deeper than the capture's own limit", () => {
     // GIVEN 150 frames nested one in another, as holder frames can deepen a 100-level capture

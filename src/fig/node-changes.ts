@@ -255,10 +255,18 @@ const childFields = (node: SnapNode, parent: Parent) => {
   };
 };
 
-const styledRuns = (text: TextStyle) => {
+const sameColor = (a: Rgba, b: Rgba) =>
+  a.r === b.r && a.g === b.g && a.b === b.b && a.a === b.a;
+
+const styledRuns = (text: TextStyle, layerFills: boolean) => {
   if (text.characterStyleIds.length === 0) {
     return {};
   }
+
+  const fillPaints = (style: TextStyle["characterStyles"][number]) =>
+    layerFills && sameColor(style.color, text.color)
+      ? {}
+      : { fillPaints: [paintFields(solid(style.color))] };
 
   return {
     characterStyleIDs: text.characterStyleIds.slice(0, MAX_CHARACTERS),
@@ -269,7 +277,7 @@ const styledRuns = (text: TextStyle) => {
       letterSpacing: style.letterSpacing,
       textCase: style.case,
       textDecoration: style.decoration,
-      fillPaints: [paintFields(solid(style.color))],
+      ...fillPaints(style),
     })),
   };
 };
@@ -303,7 +311,7 @@ const textFields = (node: SnapNode) => {
     emojiImageSet: "APPLE",
     textData: {
       characters: text.chars.slice(0, MAX_CHARACTERS),
-      ...styledRuns(text),
+      ...styledRuns(text, node.fills.length > 0),
       lines: Array.from({ length: text.paragraphs }, () => ({
         lineType: "PLAIN",
         styleId: 0,
@@ -424,7 +432,9 @@ export const nodeChanges = (root: SnapNode, documentName: string) => {
     const rowIds = isGrid ? tracks.take(layout.rows.length) : [];
 
     const fills =
-      node.kind === "TEXT" && node.text ? [solid(node.text.color)] : node.fills;
+      node.kind === "TEXT" && node.text && node.fills.length === 0
+        ? [solid(node.text.color)]
+        : node.fills;
 
     changes.push({
       guid: id,

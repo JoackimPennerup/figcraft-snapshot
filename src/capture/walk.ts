@@ -75,6 +75,7 @@ import {
   textElementLayer,
   textLayer,
 } from "@/src/capture/text";
+import { clipsToText, fillTextWith } from "@/src/capture/text-clip";
 import type { ArchiveImage } from "@/src/fig/archive";
 
 const PICKER_OVERLAY_TAG = "FIGCRAFT-SNAPSHOT";
@@ -452,6 +453,12 @@ const isShown = (el: Element, style: CSSStyleDeclaration, rect: DOMRect) =>
   (!isSizeless(rect) ||
     (!clipsOverflow(style) && childElements(el).length > 0));
 
+const inlineOf = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  control: string | null
+) => (control === null ? inlineItems(el, style) : null);
+
 const placement = (
   el: Element,
   style: CSSStyleDeclaration,
@@ -483,6 +490,36 @@ const placement = (
     paintOrder: ownPaintOrder(style, parentLayout !== null),
     ...flexChild(style, positioned ? null : parentLayout),
   };
+};
+
+const alignControlText = (
+  text: SnapNode,
+  style: CSSStyleDeclaration,
+  rect: DOMRect,
+  textStyle: CSSStyleDeclaration,
+  doc: Document
+) => {
+  const align = style.textAlign;
+  const centred = align === "center" || align === "-webkit-center";
+
+  if (
+    (!centred && align !== "right" && align !== "end") ||
+    text.text?.autoResize !== "WIDTH_AND_HEIGHT"
+  ) {
+    return;
+  }
+
+  const width = textWidth(text.text.chars, textStyle, doc);
+
+  if (width === null) {
+    return;
+  }
+
+  const left = px(style.borderLeftWidth) + px(style.paddingLeft);
+  const right = px(style.borderRightWidth) + px(style.paddingRight);
+  const content = Math.max(0, rect.width - left - right);
+  text.x = left + (centred ? (content - width) / 2 : content - width);
+  text.w = width;
 };
 
 const inlineTextLayers = (
@@ -874,11 +911,13 @@ class Walker {
       return svg;
     }
 
-    const fills = await this.fills(el, style);
+    const painted = await this.fills(el, style);
+    const textClip = clipsToText(style);
+    const fills = textClip ? [] : painted;
     const stroke = strokeOf(style);
     const control = controlTextShown(el);
     const textNodes = ownTextNodes(el);
-    const inline = control === null ? inlineItems(el, style) : null;
+    const inline = inlineOf(el, style, control);
     const layout = layoutOf(style);
     const generated = generatedLayers(el, style, rect);
 
@@ -930,6 +969,10 @@ class Walker {
     }
 
     node.children = [...generated.under, ...node.children, ...generated.over];
+
+    if (textClip) {
+      fillTextWith(node.children, painted, { w: rect.width, h: rect.height });
+    }
 
     if (kind === "TEXT") {
       return textElementLayer(node);
@@ -1083,6 +1126,13 @@ class Walker {
       );
 
       if (text) {
+        alignControlText(
+          text,
+          parent.style,
+          parent.rect,
+          textStyle,
+          el.ownerDocument
+        );
         node.children.push(text);
       }
     }

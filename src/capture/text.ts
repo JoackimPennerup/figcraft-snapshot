@@ -23,12 +23,21 @@ import {
   textDecorationOf,
 } from "@/src/capture/style";
 
+const BUTTON_INPUTS = new Set(["button", "submit", "reset"]);
+
+/**
+ * Whether `el` is an `<input>` drawn as a button, its value the centred label.
+ *
+ * @param el - Any element.
+ * @returns Whether it is a button, submit or reset input.
+ */
+export const isButtonInput = (el: Element): el is HTMLInputElement =>
+  isInput(el) && BUTTON_INPUTS.has(el.type);
+
 const NON_TEXT_INPUTS = new Set([
   "checkbox",
   "radio",
-  "button",
-  "submit",
-  "reset",
+  ...BUTTON_INPUTS,
   "file",
   "image",
   "range",
@@ -48,6 +57,10 @@ export const controlText = (el: Element) => {
 
   if (isTextArea(el)) {
     return el.value || el.placeholder;
+  }
+
+  if (isButtonInput(el)) {
+    return el.value;
   }
 
   if (isInput(el) && !NON_TEXT_INPUTS.has(el.type)) {
@@ -222,6 +235,41 @@ const lengthOf = (value: string, fallback: LengthValue) => {
 
 const BLACK: Rgba = { r: 0, g: 0, b: 0, a: 1 };
 
+const TRANSPARENT: Rgba = { r: 0, g: 0, b: 0, a: 0 };
+
+const isTransparent = (color: string | undefined) =>
+  color !== undefined && color.trim() !== "" && cssColor(color) === null;
+
+const shownDecoration = (
+  style: Pick<CSSStyleDeclaration, "textDecorationLine" | "textDecorationColor">
+) =>
+  isTransparent(style.textDecorationColor)
+    ? "NONE"
+    : textDecorationOf(style.textDecorationLine);
+
+const fillColor = (
+  style: Pick<CSSStyleDeclaration, "color" | "webkitTextFillColor">
+) => {
+  const fill = style.webkitTextFillColor || style.color;
+
+  return isTransparent(fill) ? TRANSPARENT : (cssColor(fill) ?? BLACK);
+};
+
+/** The parts of a computed style a character style reads. */
+export type CharacterStyleSource = Pick<
+  CSSStyleDeclaration,
+  | "fontFamily"
+  | "fontWeight"
+  | "fontStyle"
+  | "fontSize"
+  | "letterSpacing"
+  | "textTransform"
+  | "textDecorationLine"
+  | "textDecorationColor"
+  | "color"
+  | "webkitTextFillColor"
+>;
+
 /**
  * The parts of a computed style that can change inside one text layer.
  *
@@ -229,7 +277,7 @@ const BLACK: Rgba = { r: 0, g: 0, b: 0, a: 1 };
  * @param doc - The element's document, whose fonts apply.
  * @returns The character style.
  */
-export const characterStyleOf = (style: CSSStyleDeclaration, doc: Document) =>
+export const characterStyleOf = (style: CharacterStyleSource, doc: Document) =>
   ({
     family: pickFamily(
       style.fontFamily,
@@ -243,8 +291,8 @@ export const characterStyleOf = (style: CSSStyleDeclaration, doc: Document) =>
     size: Number.parseFloat(style.fontSize) || 16,
     letterSpacing: lengthOf(style.letterSpacing, { value: 0, units: "PIXELS" }),
     case: textCaseOf(style.textTransform),
-    decoration: textDecorationOf(style.textDecorationLine),
-    color: cssColor(style.color) ?? BLACK,
+    decoration: shownDecoration(style),
+    color: fillColor(style),
   }) satisfies CharacterStyle;
 
 /**
