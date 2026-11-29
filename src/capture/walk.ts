@@ -81,6 +81,16 @@ import {
   textLayer,
 } from "@/src/capture/text";
 import { clipsToText, fillTextWith } from "@/src/capture/text-clip";
+import {
+  ancestorScale,
+  isScaled,
+  ownScale,
+  scaleTextLayer,
+  scaledLayout,
+  scaledPadding,
+  scaledRadius,
+  scaledStroke,
+} from "@/src/capture/zoom";
 import type { ArchiveImage } from "@/src/fig/archive";
 
 const PICKER_OVERLAY_TAG = "FIGCRAFT-SNAPSHOT";
@@ -482,18 +492,34 @@ const isShown = (el: Element, style: CSSStyleDeclaration, rect: DOMRect) =>
   (!isSizeless(rect) ||
     (!clipsOverflow(style) && childElements(el).length > 0));
 
+const drawnRadius = (
+  style: CSSStyleDeclaration,
+  rect: DOMRect,
+  scale: number
+) =>
+  isScaled(scale)
+    ? scaledRadius(
+        radiusOf(style, rect.width / scale, rect.height / scale),
+        scale
+      )
+    : radiusOf(style, rect.width, rect.height);
+
 const inlineOf = (
   el: Element,
   style: CSSStyleDeclaration,
   control: string | null
 ) => (control === null ? inlineItems(el, style) : null);
 
+const drawnStroke = (style: CSSStyleDeclaration, scale: number) =>
+  scaledStroke(strokeOf(style), scale);
+
 const placement = (
   el: Element,
   style: CSSStyleDeclaration,
   rect: DOMRect,
   parent: DOMRect,
-  parentLayout: Layout | null
+  parentLayout: Layout | null,
+  scale = 1
 ) => {
   const opacity = Number.parseFloat(style.opacity);
 
@@ -506,7 +532,7 @@ const placement = (
     w: rect.width,
     h: rect.height,
     opacity: Number.isFinite(opacity) ? opacity : 1,
-    radius: radiusOf(style, rect.width, rect.height),
+    radius: drawnRadius(style, rect, scale),
     clip: clipsContent({
       overflowX: style.overflowX,
       overflowY: style.overflowY,
@@ -555,7 +581,8 @@ const inlineTextLayers = (
   el: Element,
   inline: Parameters<typeof inlineRuns>[0],
   style: CSSStyleDeclaration,
-  rect: DOMRect
+  rect: DOMRect,
+  scale: number
 ) => {
   const doc = el.ownerDocument;
 
@@ -565,7 +592,11 @@ const inlineTextLayers = (
     rect,
     (inner) => characterStyleOf(inner, doc),
     true
-  ).flatMap((run) => textLayer(run, style, doc) ?? []);
+  ).flatMap((run) => {
+    const layer = textLayer(run, style, doc);
+
+    return layer ? scaleTextLayer(layer, scale) : [];
+  });
 };
 
 const backgroundColorFill = (style: CSSStyleDeclaration) => {
@@ -669,6 +700,7 @@ const flexChild = (style: CSSStyleDeclaration, parentLayout: Layout | null) => {
 interface ParentContext {
   readonly style: CSSStyleDeclaration;
   readonly rect: DOMRect;
+  readonly scale: number;
   readonly textNodes: readonly Text[];
   readonly depth: number;
 }
@@ -725,9 +757,20 @@ class Walker {
   readonly #readFrame: ReadFrame | undefined;
   readonly #holders: FixedHolder[] = [];
   readonly #opacities: number[] = [];
+  readonly #transforms: number[] = [];
 
   constructor(readFrame?: ReadFrame) {
     this.#readFrame = readFrame;
+  }
+
+  scaleOf(el: Element, style: CSSStyleDeclaration, depth: number) {
+    const inherited =
+      depth === 0 ? ancestorScale(el) : (this.#transforms[depth - 1] ?? 1);
+
+    const transforms = inherited * ownScale(style);
+    this.#transforms[depth] = transforms;
+
+    return transforms * (el.currentCSSZoom ?? 1);
   }
 
   get warnings() {
@@ -1002,6 +1045,7 @@ class Walker {
       return null;
     }
 
+    const scale = this.scaleOf(el, style, depth);
     const svg = await this.svgLayer(el, parent);
 
     if (svg) {
@@ -1011,11 +1055,11 @@ class Walker {
     const painted = await this.fills(el, style);
     const textClip = clipsToText(style);
     const fills = textClip ? [] : painted;
-    const stroke = strokeOf(style);
+    const stroke = drawnStroke(style, scale);
     const control = controlTextShown(el);
     const textNodes = ownTextNodes(el);
     const inline = inlineOf(el, style, control);
-    const layout = layoutOf(style);
+    const layout = scaledLayout(layoutOf(style), scale);
     const generated = generatedLayers(el, style, rect);
 
     const kind = kindOf({
@@ -1040,7 +1084,7 @@ class Walker {
     const node = snapNode({
       kind,
       name: layerName(el),
-      ...placement(el, style, rect, parent, parentLayout),
+      ...placement(el, style, rect, parent, parentLayout, scale),
       fills,
       stroke,
       layout,
@@ -1057,15 +1101,19 @@ class Walker {
     if (inline === null) {
       await this.walkContents(
         el,
-        { style, rect, textNodes, depth },
+        { style, rect, scale, textNodes, depth },
         control,
         node
       );
     } else {
-      node.children.push(...inlineTextLayers(el, inline, style, rect));
+      node.children.push(...inlineTextLayers(el, inline, style, rect, scale));
     }
 
-    node.children = [...generated.under, ...node.children, ...generated.over];
+    node.children = [
+      ...generated.under.map((layer) => scaleTextLayer(layer, scale)),
+      ...node.children,
+      ...generated.over,
+    ];
 
     if (textClip) {
       fillTextWith(node.children, painted, { w: rect.width, h: rect.height });
@@ -1082,7 +1130,11 @@ class Walker {
     }
 
     if (kind === "FRAME") {
-      node.layout = autoLayoutOf(node, layout, paddingOf(style));
+      node.layout = autoLayoutOf(
+        node,
+        layout,
+        scaledPadding(paddingOf(style), scale)
+      );
       node.children = paintOrdered(node.children, node.layout !== null);
     }
 
@@ -1223,6 +1275,7 @@ class Walker {
       );
 
       if (text) {
+        scaleTextLayer(text, parent.scale);
         alignControlText(
           text,
           parent.style,
@@ -1269,7 +1322,11 @@ class Walker {
         );
 
         node.children.push(
-          ...runs.flatMap((run) => textLayer(run, parent.style, doc) ?? [])
+          ...runs.flatMap((run) => {
+            const text = textLayer(run, parent.style, doc);
+
+            return text ? scaleTextLayer(text, parent.scale) : [];
+          })
         );
       } else if (isElement(child)) {
         // WARNING: walked one at a time so images enter the archive in document order (stable bytes).
