@@ -28,6 +28,21 @@ jobs:
       - run: bun run check
       - run: bun run build
 
+  figcraft-import:
+    name: FigCraft import
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: tools/fig-import
+      - run: bun install --frozen-lockfile
+      - run: bun run test:figcraft
+
   pr-title:
     name: PR title
     if: github.event_name == 'pull_request'
