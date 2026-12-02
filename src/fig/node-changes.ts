@@ -1,4 +1,5 @@
 import type {
+  Effect,
   Layout,
   Paint,
   Rgba,
@@ -119,6 +120,28 @@ const strokeFields = (node: SnapNode) => {
     borderRightWeight: stroke.weights[1],
     borderBottomWeight: stroke.weights[2],
     borderLeftWeight: stroke.weights[3],
+  };
+};
+
+const effectFields = (effect: Effect) => {
+  const base = { type: effect.type, visible: true, blendMode: "NORMAL" };
+
+  if ("radius" in effect) {
+    return { ...base, radius: effect.radius };
+  }
+
+  return {
+    ...base,
+    color: color(
+      effect.color.r,
+      effect.color.g,
+      effect.color.b,
+      effect.color.a
+    ),
+    offset: vector(effect.x, effect.y),
+    radius: effect.blur,
+    spread: effect.spread,
+    showShadowBehindNode: false,
   };
 };
 
@@ -459,6 +482,7 @@ export const nodeChanges = (
       fillPaints: fills.map(paintFields),
       strokePaints: node.stroke ? [paintFields(solid(node.stroke.color))] : [],
       ...strokeFields(node),
+      effects: node.effects.map(effectFields),
       ...cornerFields(node),
       horizontalConstraint: "MIN",
       verticalConstraint: "MIN",

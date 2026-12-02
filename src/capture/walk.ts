@@ -25,6 +25,7 @@ import {
   isVideo,
   styleOf,
 } from "@/src/capture/dom";
+import { filterEffects } from "@/src/capture/filter";
 import { holdsFixed, liftedLayer } from "@/src/capture/fixed";
 import { textWidth } from "@/src/capture/fonts";
 import { backgroundUrl, gradientPaint } from "@/src/capture/gradient";
@@ -44,6 +45,7 @@ import { layoutOf, markFlow, paddingOf } from "@/src/capture/layout";
 import { listOrdinal, markerText } from "@/src/capture/marker";
 import { snapNode } from "@/src/capture/model";
 import type {
+  Effect,
   Layout,
   NodeKind,
   Paint,
@@ -52,7 +54,7 @@ import type {
 } from "@/src/capture/model";
 import { pseudoBox } from "@/src/capture/pseudo";
 import { revealPage, scrolledTo } from "@/src/capture/reveal";
-import { ringStroke } from "@/src/capture/shadow";
+import { ringStroke, shadowEffects } from "@/src/capture/shadow";
 import {
   isStackingContext,
   ownPaintOrder,
@@ -137,6 +139,8 @@ const TOO_DEEP = `layers nested more than ${MAX_DEPTH} deep were left out`;
 export const OTHER_SITE_FRAME = "iframes from other sites were left out";
 
 const TURNED = "rotated or skewed elements were pasted straight";
+
+const FILTER_LEFT_OUT = "filters other than blur and drop-shadow were left out";
 
 const CANVAS_LEFT_OUT =
   "a canvas was left out (blank or WebGL, which the browser doesn't keep to read)";
@@ -521,6 +525,31 @@ const inlineOf = (
 const drawnStroke = (style: CSSStyleDeclaration, scale: number) =>
   scaledStroke(strokeOf(style) ?? ringStroke(style.boxShadow), scale);
 
+const backdropFilterOf = (style: CSSStyleDeclaration) =>
+  style.backdropFilter ||
+  style.getPropertyValue("-webkit-backdrop-filter") ||
+  "none";
+
+const scaledEffect = (effect: Effect, scale: number) =>
+  "radius" in effect
+    ? ({ ...effect, radius: effect.radius * scale } satisfies Effect)
+    : ({
+        ...effect,
+        x: effect.x * scale,
+        y: effect.y * scale,
+        blur: effect.blur * scale,
+        spread: effect.spread * scale,
+      } satisfies Effect);
+
+const drawnEffects = (style: CSSStyleDeclaration, scale: number) =>
+  [
+    ...shadowEffects(style.boxShadow, strokeOf(style) === null),
+    ...filterEffects(style.filter, backdropFilterOf(style)).effects,
+  ].map((effect) => (isScaled(scale) ? scaledEffect(effect, scale) : effect));
+
+const paintsEffect = (effects: readonly Effect[]) =>
+  effects.some((effect) => effect.type !== "FOREGROUND_BLUR");
+
 const placement = (
   el: Element,
   style: CSSStyleDeclaration,
@@ -542,6 +571,7 @@ const placement = (
     opacity: Number.isFinite(opacity) ? opacity : 1,
     blend: blendOf(style.mixBlendMode),
     radius: drawnRadius(style, rect, scale),
+    effects: drawnEffects(style, scale),
     clip: clipsContent({
       overflowX: style.overflowX,
       overflowY: style.overflowY,
@@ -664,7 +694,7 @@ const svgImageLayer = async (el: HTMLImageElement, parent: DOMRect) => {
     name: alt === "" ? layerName(el) : alt,
     ...placement(el, style, rect, parent, null),
     fills: backgroundColorFill(style),
-    stroke: strokeOf(style),
+    stroke: drawnStroke(style, 1),
     layout: null,
     children: placedIn(vectors, content),
   });
@@ -882,6 +912,16 @@ class Walker {
     );
   }
 
+  warnStyleLosses(style: CSSStyleDeclaration) {
+    if (isTurned(style.transform)) {
+      this.#warnings.push(TURNED);
+    }
+
+    if (filterEffects(style.filter, backdropFilterOf(style)).leftOut) {
+      this.#warnings.push(FILTER_LEFT_OUT);
+    }
+  }
+
   async layerPaint(
     image: string,
     style: CSSStyleDeclaration,
@@ -1070,6 +1110,7 @@ class Walker {
     const inline = inlineOf(el, style, control);
     const layout = scaledLayout(layoutOf(style), scale);
     const generated = generatedLayers(el, style, rect);
+    const placed = placement(el, style, rect, parent, parentLayout, scale);
 
     const kind = kindOf({
       isRoot: depth === 0,
@@ -1077,7 +1118,8 @@ class Walker {
         isIframe(el) ||
         generated.under.length + generated.over.length > 0 ||
         (inline === null && childElements(el).length > 0),
-      hasPaint: fills.length > 0 || stroke !== null,
+      hasPaint:
+        fills.length > 0 || stroke !== null || paintsEffect(placed.effects),
       hasLayout: layout !== null,
       hasText: inline !== null || textNodes.length > 0 || control !== null,
     });
@@ -1086,14 +1128,12 @@ class Walker {
       return null;
     }
 
-    if (isTurned(style.transform)) {
-      this.#warnings.push(TURNED);
-    }
+    this.warnStyleLosses(style);
 
     const node = snapNode({
       kind,
       name: layerName(el),
-      ...placement(el, style, rect, parent, parentLayout, scale),
+      ...placed,
       fills,
       stroke,
       layout,
@@ -1265,7 +1305,7 @@ class Walker {
       name: layerName(el),
       ...placement(el, style, rect, parent, null),
       fills,
-      stroke: strokeOf(style),
+      stroke: drawnStroke(style, 1),
       layout: null,
       children: vectors ? placedIn(vectors, content) : [],
     });

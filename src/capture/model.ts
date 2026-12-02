@@ -90,6 +90,24 @@ export interface VectorNetwork {
   readonly size: { readonly w: number; readonly h: number };
 }
 
+/**
+ * A shadow or blur on a layer. Shadows keep CSS's lengths (FigCraft's shadow radius is CSS's blur);
+ * a blur's radius is twice CSS's `blur()`, which gives the deviation where FigCraft takes the radius.
+ */
+export type Effect =
+  | {
+      readonly type: "DROP_SHADOW" | "INNER_SHADOW";
+      readonly color: Rgba;
+      readonly x: number;
+      readonly y: number;
+      readonly blur: number;
+      readonly spread: number;
+    }
+  | {
+      readonly type: "FOREGROUND_BLUR" | "BACKGROUND_BLUR";
+      readonly radius: number;
+    };
+
 /** Corner radii: top left, top right, bottom right, bottom left. */
 export interface Radius {
   readonly tl: number;
@@ -234,6 +252,8 @@ export interface SnapNode {
   blend: BlendMode;
   fills: Paint[];
   stroke: Stroke | null;
+  /** Shadows and blurs, the first painted on top, as in CSS. */
+  effects: Effect[];
   radius: Radius;
   /** Whether the frame clips its content (`overflow: hidden`). */
   clip: boolean;
@@ -279,6 +299,7 @@ export const snapNode = (fields: Partial<SnapNode>) => {
     blend: "NORMAL",
     fills: [],
     stroke: null,
+    effects: [],
     radius: NO_RADIUS,
     clip: false,
     layout: null,

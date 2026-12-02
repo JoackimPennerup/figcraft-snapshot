@@ -164,7 +164,7 @@ Some pages can't be captured at all: the browser's own pages (`chrome://`, the n
 
 The main ones:
 
-- Box shadows and blurs (`filter`, `backdrop-filter`) don't paste.
+- Of `filter`, only `blur()` and `drop-shadow()` paste; colour filters (`grayscale()`, `brightness()`…) don't.
 - Rotated or skewed elements paste straight, at the box around them.
 - `row-reverse` and `column-reverse` paste forward, and `fr` grid tracks paste at their measured pixel size.
 - `::before` and `::after` paste only as absolutely positioned boxes (badges, dots), without their text.

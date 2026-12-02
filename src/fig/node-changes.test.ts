@@ -334,4 +334,47 @@ describe("deep trees", () => {
     // THEN all 150 layers are there, after the document and the page
     expect(changes).toHaveLength(152);
   });
+
+  it("writes shadows and blurs as effects", () => {
+    // GIVEN a card with a drop shadow and a backdrop blur
+    const card = snapNode({
+      name: "card",
+      w: 100,
+      h: 50,
+      effects: [
+        {
+          type: "DROP_SHADOW",
+          color: { r: 0, g: 0, b: 0, a: 0.2 },
+          x: 0,
+          y: 4,
+          blur: 12,
+          spread: 2,
+        },
+        { type: "BACKGROUND_BLUR", radius: 24 },
+      ],
+    });
+
+    // WHEN turning it into node changes
+    const change = nodeChanges([card], "Snapshot").changes.at(2);
+
+    // THEN the shadow keeps its lengths and colour, and the blur its radius
+    expect(change?.effects).toStrictEqual([
+      {
+        type: "DROP_SHADOW",
+        visible: true,
+        blendMode: "NORMAL",
+        color: { r: 0, g: 0, b: 0, a: 0.2 },
+        offset: { x: 0, y: 4 },
+        radius: 12,
+        spread: 2,
+        showShadowBehindNode: false,
+      },
+      {
+        type: "BACKGROUND_BLUR",
+        visible: true,
+        blendMode: "NORMAL",
+        radius: 24,
+      },
+    ]);
+  });
 });
