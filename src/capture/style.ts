@@ -255,16 +255,40 @@ export const transformText = (text: string, textTransform: string) => {
   }
 };
 
-/** One side of a box's border: its width, and its colour (`null` when it can't be read). */
+/** One side of a box's border: its width, its colour (`null` when it can't be read) and style. */
 export interface BorderSide {
   readonly width: number;
   readonly color: Rgba | null;
+  /** The computed `border-*-style`; solid when not given. */
+  readonly style?: string;
 }
+
+/**
+ * The dash pattern a `dashed` or `dotted` border of `width` draws, as Chromium sizes it: dashes 3
+ * widths long with 2-width gaps on thin borders, 2 long with 1-width gaps from 3px up, and dots a
+ * width long a width apart. `null` for other styles, which draw a solid line.
+ *
+ * @param style - The computed `border-style` of the side.
+ * @param width - The border's width.
+ * @returns The dash and gap lengths in pixels, or `null`.
+ */
+export const borderDash = (style: string, width: number) => {
+  if (style === "dotted") {
+    return [width, width];
+  }
+
+  if (style !== "dashed") {
+    return null;
+  }
+
+  return width >= 3 ? [2 * width, width] : [3 * width, 2 * width];
+};
 
 /**
  * The stroke for the four border sides (top, right, bottom, left): the first visible side's colour,
  * and each side's own weight, 0 where it has no visible border, so a lone `border-top` stays a top
- * line instead of becoming an outline. `null` when no side shows.
+ * line instead of becoming an outline. A dashed or dotted first visible side dashes the stroke.
+ * `null` when no side shows.
  *
  * @param sides - The top, right, bottom and left sides.
  * @returns The stroke, or `null`.
@@ -274,20 +298,22 @@ export const strokeFrom = (sides: readonly BorderSide[]) => {
     side.width > 0 && side.color !== null && side.color.a > 0 ? side.width : 0
   );
 
-  const color = sides.find((_, i) => (weights[i] ?? 0) > 0)?.color;
+  const first = sides.find((_, i) => (weights[i] ?? 0) > 0);
   const [top = 0, right = 0, bottom = 0, left = 0] = weights;
 
-  if (color === undefined || color === null) {
+  if (first?.color === undefined || first.color === null) {
     return null;
   }
 
   const weight = Math.max(top, right, bottom, left);
+  const dash = borderDash(first.style ?? "solid", weight);
 
   return {
-    color,
+    color: first.color,
     weight,
     independent: [top, right, bottom, left].some((side) => side !== weight),
     weights: [top, right, bottom, left],
+    ...(dash !== null && { dash }),
   } satisfies Stroke;
 };
 

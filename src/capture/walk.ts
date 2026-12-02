@@ -175,13 +175,18 @@ export const layerName = (el: Element) => {
 const strokeOf = (style: CSSStyleDeclaration) =>
   strokeFrom(
     [
-      [style.borderTopWidth, style.borderTopColor],
-      [style.borderRightWidth, style.borderRightColor],
-      [style.borderBottomWidth, style.borderBottomColor],
-      [style.borderLeftWidth, style.borderLeftColor],
-    ].map(([width = "", color = ""]) => ({
+      [style.borderTopWidth, style.borderTopColor, style.borderTopStyle],
+      [style.borderRightWidth, style.borderRightColor, style.borderRightStyle],
+      [
+        style.borderBottomWidth,
+        style.borderBottomColor,
+        style.borderBottomStyle,
+      ],
+      [style.borderLeftWidth, style.borderLeftColor, style.borderLeftStyle],
+    ].map(([width = "", color = "", lineStyle = ""]) => ({
       width: Number.parseFloat(width) || 0,
       color: cssColor(color),
+      style: lineStyle,
     }))
   );
 

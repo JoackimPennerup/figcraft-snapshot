@@ -181,11 +181,14 @@ export const scaledStroke = (stroke: Stroke | null, scale: number) => {
     return stroke;
   }
 
-  const { weights } = stroke;
+  const { weights, dash } = stroke;
 
   return {
     ...stroke,
     weight: stroke.weight * scale,
+    ...(dash !== undefined && {
+      dash: dash.map((step) => step * scale),
+    }),
     weights:
       weights === null
         ? null

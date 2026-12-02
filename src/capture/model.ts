@@ -52,7 +52,7 @@ export interface Stroke {
   readonly cap?: "NONE" | "ROUND" | "SQUARE";
   /** On a vector: the SVG shape's line join. */
   readonly join?: "MITER" | "BEVEL" | "ROUND";
-  /** On a vector: the SVG shape's dash pattern, in pixels. */
+  /** The dash pattern, in pixels: an SVG shape's, or a dashed or dotted border's. */
   readonly dash?: readonly number[];
   /** On a frame: where the stroke sits, inside the box (borders) unless set. */
   readonly align?: "INSIDE" | "OUTSIDE";

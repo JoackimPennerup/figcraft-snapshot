@@ -8,6 +8,7 @@ import {
   fontWeightOf,
   radiusOf,
   scaleModeOf,
+  borderDash,
   strokeFrom,
   textAlignOf,
   transformText,
@@ -141,6 +142,39 @@ describe(transformText, () => {
   });
 });
 
+describe(borderDash, () => {
+  it("dashes thin borders 3 widths on, 2 off", () => {
+    // GIVEN a 1px dashed border
+    // WHEN reading its dash pattern
+    // THEN dashes are 3px with 2px gaps
+    expect(borderDash("dashed", 1)).toStrictEqual([3, 2]);
+  });
+
+  it("dashes thick borders 2 widths on, 1 off", () => {
+    // GIVEN a 4px dashed border
+    // WHEN reading its dash pattern
+    // THEN dashes are 8px with 4px gaps
+    expect(borderDash("dashed", 4)).toStrictEqual([8, 4]);
+  });
+
+  it("dots a border a width on, a width off", () => {
+    // GIVEN a 2px dotted border
+    // WHEN reading its dash pattern
+    // THEN dots are 2px apart
+    expect(borderDash("dotted", 2)).toStrictEqual([2, 2]);
+  });
+
+  it("draws other styles solid", () => {
+    // GIVEN solid and double borders
+    // WHEN reading their dash patterns
+    // THEN there are none
+    expect([borderDash("solid", 1), borderDash("double", 3)]).toStrictEqual([
+      null,
+      null,
+    ]);
+  });
+});
+
 describe(strokeFrom, () => {
   const grey = { r: 0.9, g: 0.9, b: 0.9, a: 1 };
   const none = { width: 0, color: null };
@@ -159,6 +193,21 @@ describe(strokeFrom, () => {
       independent: true,
       weights: [1, 0, 0, 0],
     });
+  });
+
+  it("dashes the stroke for a dashed border", () => {
+    // GIVEN a 1px dashed border on every side
+    const sides = Array.from({ length: 4 }, () => ({
+      width: 1,
+      color: grey,
+      style: "dashed",
+    }));
+
+    // WHEN reading the stroke
+    const stroke = strokeFrom(sides);
+
+    // THEN it is dashed
+    expect(stroke?.dash).toStrictEqual([3, 2]);
   });
 
   it("is one weight all round for an even border", () => {
