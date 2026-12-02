@@ -26,6 +26,7 @@ bun run build:debug  # with the debug panel (WXT_DEBUG=1); `:firefox` and `:safa
 bun run safari       # once: builds, then makes safari/ (gitignored), a Swift Xcode project reading .output/safari-mv3
 bun run compile      # tsc --noEmit
 bun run test         # vitest run
+bun run test:figcraft # builds tools/fig-import (Rust) and imports fixture .figs with FigCraft's code
 bun run check        # lint + format check
 bun run fix          # lint + format with autofixes
 ```
@@ -86,19 +87,7 @@ Paste order, from `crates/ui-egui/src/menus/clipboard.rs`:
 
 ## Checking output against FigCraft
 
-Never trust a generated `.fig` without importing it with FigCraft's own code. A small cargo project does it (needs rustc ≥ 1.95):
-
-```toml
-[dependencies]
-figcraft-format = { git = "https://github.com/storytold/figcraft" }
-figcraft-doc = { git = "https://github.com/storytold/figcraft" }
-```
-
-```rust
-let (doc, warnings) = figcraft_format::fig::import(&bytes, "name")?;
-```
-
-Then walk `doc.pages` with `doc.node(id)`: `node.layout` (auto layout mode), `node.child_layout.absolute`, `child_layout.grid_column` / `grid_row` for grid cells.
+Never trust a generated `.fig` without importing it with FigCraft's own code. `tools/fig-import` is a small cargo project (needs rustc ≥ 1.95) that reads a `.fig` on stdin, imports it with `figcraft_format::fig::import` and prints the warnings and every layer as FigCraft serializes it, depth first. `src/fig/figcraft-import.test.ts` builds fixture layer trees into `.fig` files and checks what FigCraft made of them; it is skipped unless `FIG_IMPORT` names the harness, which `bun run test:figcraft` builds and sets, and the CI's FigCraft import job runs it. `Cargo.lock` pins the FigCraft revision: `cargo update --manifest-path tools/fig-import/Cargo.toml` moves it to FigCraft's latest. FigCraft names things its own way (`spaceBetween`, `dropShadow`, `child_layout.max_w`): read what the harness prints for a layer before writing a check.
 
 ## Browser testing
 

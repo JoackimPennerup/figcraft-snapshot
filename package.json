@@ -22,6 +22,7 @@
     "compile": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:figcraft": "cargo build --release --locked --manifest-path tools/fig-import/Cargo.toml && FIG_IMPORT=tools/fig-import/target/release/fig-import vitest run src/fig/figcraft-import.test.ts",
     "postinstall": "wxt prepare",
     "check": "ultracite check",
     "fix": "ultracite fix",
