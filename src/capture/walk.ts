@@ -65,7 +65,6 @@ import {
 import {
   blendOf,
   isCollapsed,
-  isTurned,
   outlineStroke,
   radiusOf,
   scaleModeOf,
@@ -90,6 +89,13 @@ import {
   textLayer,
 } from "@/src/capture/text";
 import { clipsToText, fillTextWith } from "@/src/capture/text-clip";
+import {
+  hasInlineStyle,
+  turnLayer,
+  turnOf,
+  turnsUnshown,
+  unturn,
+} from "@/src/capture/turn";
 import {
   ancestorScale,
   isScaled,
@@ -931,7 +937,7 @@ class Walker {
   }
 
   warnStyleLosses(style: CSSStyleDeclaration) {
-    if (isTurned(style.transform)) {
+    if (turnsUnshown(style)) {
       this.#warnings.push(TURNED);
     }
 
@@ -1070,7 +1076,7 @@ class Walker {
     parentLayout: Layout | null
   ) {
     const holder = this.#holders.at(-1);
-    const layer = await this.layerOf(el, parent, depth, parentLayout);
+    const layer = await this.turnedLayerOf(el, parent, depth, parentLayout);
 
     if (
       layer === null ||
@@ -1091,6 +1097,33 @@ class Walker {
     );
 
     return null;
+  }
+
+  async turnedLayerOf(
+    el: Element,
+    parent: DOMRect,
+    depth: number,
+    parentLayout: Layout | null
+  ) {
+    const turn = hasInlineStyle(el) ? turnOf(styleOf(el)) : null;
+
+    if (turn === null || !hasInlineStyle(el)) {
+      return await this.layerOf(el, parent, depth, parentLayout);
+    }
+
+    const drawn = el.getBoundingClientRect();
+    const restore = unturn(el, turn);
+
+    try {
+      const box = el.getBoundingClientRect();
+      const layer = await this.layerOf(el, parent, depth, parentLayout);
+
+      return layer === null
+        ? null
+        : turnLayer(layer, turn.degrees, { box, drawn, parent });
+    } finally {
+      restore();
+    }
   }
 
   async layerOf(

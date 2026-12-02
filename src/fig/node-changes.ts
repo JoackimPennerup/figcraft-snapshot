@@ -146,6 +146,29 @@ const effectFields = (effect: Effect) => {
   };
 };
 
+const clean = (value: number) => Math.round(value * 1e12) / 1e12 + 0;
+
+const placed = (node: SnapNode) => {
+  if (node.rotation === 0) {
+    return translate(node.x, node.y);
+  }
+
+  const radians = (node.rotation * Math.PI) / 180;
+  const cos = clean(Math.cos(radians));
+  const sin = clean(Math.sin(radians));
+  const cx = node.x + node.w / 2;
+  const cy = node.y + node.h / 2;
+
+  return matrix([
+    cos,
+    sin,
+    -sin,
+    cos,
+    cx - (cos * node.w) / 2 + (sin * node.h) / 2,
+    cy - (sin * node.w) / 2 - (cos * node.h) / 2,
+  ]);
+};
+
 const cornerFields = (node: SnapNode) => {
   const { tl, tr, br, bl } = node.radius;
   const rounded = tl !== 0 || tr !== 0 || br !== 0 || bl !== 0;
@@ -500,7 +523,7 @@ export const nodeChanges = (
       opacity: node.opacity,
       blendMode: node.blend,
       size: vector(node.w, node.h),
-      transform: translate(node.x, node.y),
+      transform: placed(node),
       fillPaints: fills.map(paintFields),
       strokePaints: node.stroke ? [paintFields(solid(node.stroke.color))] : [],
       ...strokeFields(node),

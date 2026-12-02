@@ -257,6 +257,8 @@ export interface SnapNode {
   y: number;
   w: number;
   h: number;
+  /** Degrees clockwise about the layer's centre; `x` and `y` place it before it turns. */
+  rotation: number;
   opacity: number;
   /** `mix-blend-mode`. */
   blend: BlendMode;
@@ -307,6 +309,7 @@ export const snapNode = (fields: Partial<SnapNode>) => {
     y: 0,
     w: 0,
     h: 0,
+    rotation: 0,
     opacity: 1,
     blend: "NORMAL",
     fills: [],

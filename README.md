@@ -70,7 +70,7 @@
   <tr>
     <td width="50%" valign="top">
       <h3>Layout</h3>
-      <code>display: flex</code> becomes horizontal or vertical auto layout, with padding, gap, alignment and wrap. <code>display: grid</code> becomes a grid auto layout: tracks in pixels, children in their cells with their spans. Absolutely and fixed positioned elements stay absolute, ordered by <code>z-index</code> among their siblings, and fixed ones move up to where they paint. Everything else keeps its measured position. Clipping (<code>overflow</code>), border radius and pixel <code>min-</code>/<code>max-width</code> and <code>-height</code> carry over.
+      <code>display: flex</code> becomes horizontal or vertical auto layout, with padding, gap, alignment and wrap. <code>display: grid</code> becomes a grid auto layout: tracks in pixels, children in their cells with their spans. Rotated elements (<code>transform: rotate()</code>, <code>rotate</code>) paste rotated, absolute where they're drawn. Absolutely and fixed positioned elements stay absolute, ordered by <code>z-index</code> among their siblings, and fixed ones move up to where they paint. Everything else keeps its measured position. Clipping (<code>overflow</code>), border radius and pixel <code>min-</code>/<code>max-width</code> and <code>-height</code> carry over.
     </td>
     <td width="50%" valign="top">
       <h3>Paints</h3>
@@ -165,7 +165,7 @@ Some pages can't be captured at all: the browser's own pages (`chrome://`, the n
 The main ones:
 
 - Of `filter`, only `blur()` and `drop-shadow()` paste; colour filters (`grayscale()`, `brightness()`…) don't.
-- Rotated or skewed elements paste straight, at the box around them.
+- Skewed elements, and rotated ones that are also flipped or scaled unevenly, paste straight, at the box around them.
 - `row-reverse` and `column-reverse` paste forward, and `fr` grid tracks paste at their measured pixel size.
 - `::before` and `::after` paste only as absolutely positioned boxes (badges, dots), without their text.
 - `<textarea>` text and WebGL canvases are left out.

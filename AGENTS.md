@@ -57,6 +57,7 @@ After adding or renaming an entrypoint, run `bunx wxt prepare` before `compile`:
 - **Commits** follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) (commitlint enforces it): a subject line only. release-please derives versions from them, so never edit `version` or `CHANGELOG.md` by hand.
 - **Manifest versions** are 1 to 4 integers and every store upload must be higher than the last; no prerelease versions.
 - **Permissions** are `activeTab` + `scripting`, plus `<all_urls>` as an _optional_ host permission, asked for only when a copy meets an iframe from another site. Nothing runs on page load, and there is no remote code.
+- **Rotated elements** are measured unrotated: `src/capture/turn.ts` sets `rotate: none`, the transform down to its even scale and `transition: none`, all inline and `!important`, while the element's subtree is walked, then puts its `style` attribute back as it was. The page shows it unrotated for that long
 - **Same-site iframes** are read through `contentDocument`. Their nodes come from another window, so use the checks in `src/capture/dom.ts` (node types, tag names) and `styleOf`, never `instanceof` or the global `getComputedStyle`.
 - **The background is stopped after ~30 s idle**: keep no state in memory. Run effects in listeners with `Effect.runFork`, never hand a listener a promise.
 - **`main` must not await the picker**: `executeScript` waits for what `main` returns.
@@ -122,7 +123,7 @@ Never trust a generated `.fig` without importing it with FigCraft's own code. `t
 - images that are cross-origin without CORS, or slower than 10 s, are left out; the bar counts each kind of thing left out, not each instance
 - `<textarea>` text is dropped (its text node has no layout box)
 - text the page keeps invisible is dropped: a screen-reader-only `clip` or 1px `overflow: hidden` box, and the −9999px hanging indent
-- rotated or skewed elements paste straight, at the box around them (the bar counts them)
+- rotated elements (`transform` or `rotate`) paste as rotated layers, absolute where the browser draws them, since a transform doesn't move what flows around it; skews, flips and uneven scales on a rotated element can't be a rotated layer, so it pastes straight at the box around it (the bar counts them)
 - `row-reverse` / `column-reverse` paste forward
 - tiled background images start at the box's corner: FigCraft's tiles have no offset
 - no SVG fallback on the clipboard yet

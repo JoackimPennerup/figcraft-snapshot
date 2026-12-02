@@ -426,4 +426,25 @@ describe("deep trees", () => {
       maxSize: { value: { x: 640, y: 0 } },
     });
   });
+
+  it("turns a layer about its centre", () => {
+    // GIVEN a 100×20 bar placed at (10, 40), turned a quarter
+    const bar = snapNode({
+      name: "bar",
+      x: 10,
+      y: 40,
+      w: 100,
+      h: 20,
+      rotation: 90,
+    });
+
+    // WHEN turning it into node changes
+    const change = nodeChanges([bar], "Snapshot").changes.at(2);
+
+    // THEN its top-left corner turns about the centre (60, 50) to (70, 0)
+    expect(change?.transform).toMatchObject({
+      m02: 70,
+      m12: 0,
+    });
+  });
 });

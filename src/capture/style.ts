@@ -380,35 +380,6 @@ export const isCollapsed = (transform: string) => {
   return Math.abs(a * d - b * c) < 1e-9;
 };
 
-/**
- * Whether a computed `transform` (`none`, `matrix(…)` or `matrix3d(…)`) rotates or skews: the box
- * the browser reports for it is then the straight box around it, and the turn is lost. It does
- * when a term that mixes x into y or y into x is set: b and c in 2D, m12 and m21 in 3D.
- *
- * @param transform - The computed `transform`.
- * @returns Whether the box is rotated or skewed.
- */
-export const isTurned = (transform: string) => {
-  const values = /^matrix(?<three>3d)?\((?<args>[^)]*)\)$/u.exec(
-    transform.trim()
-  );
-
-  const args = values?.groups?.args
-    ?.split(",")
-    .map((value) => Number.parseFloat(value));
-
-  if (args === undefined) {
-    return false;
-  }
-
-  const mixed =
-    values?.groups?.three === undefined
-      ? [args[1], args[2]]
-      : [args[1], args[4]];
-
-  return mixed.some((value) => Math.abs(value ?? 0) > 1e-6);
-};
-
 /** The parts of a computed style that limit a box's size. */
 export type SizeLimitStyle = Pick<
   CSSStyleDeclaration,

@@ -400,4 +400,36 @@ describe.skipIf(FIG_IMPORT === "")("FigCraft's import", () => {
       child_layout: { max_w: 640, min_h: 200 },
     });
   });
+
+  it("turns rotated layers", async () => {
+    // GIVEN a bar turned a quarter about its centre
+    const root = snapNode({
+      name: "page",
+      w: 200,
+      h: 200,
+      children: [
+        snapNode({
+          kind: "ROUNDED_RECTANGLE",
+          name: "bar",
+          x: 10,
+          y: 40,
+          w: 100,
+          h: 20,
+          rotation: 90,
+          positioned: true,
+          fills: [{ type: "SOLID", color: BLACK, opacity: 1 }],
+        }),
+      ],
+    });
+
+    // WHEN FigCraft imports it
+    const { layer } = await imported(root);
+
+    // THEN it keeps its size and turns from its corner at (70, 0)
+    expect(layer("bar")).toMatchObject({
+      width: 100,
+      height: 20,
+      transform: [0, 1, -1, 0, 70, 0],
+    });
+  });
 });
