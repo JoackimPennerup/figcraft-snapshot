@@ -14,6 +14,7 @@ import {
   imageRect,
   repeats,
 } from "@/src/capture/background-image";
+import type { Size } from "@/src/capture/background-image";
 import { clipPathOutline, UNREADABLE } from "@/src/capture/clip-path";
 import { cssColor, stopColor } from "@/src/capture/color";
 import {
@@ -820,6 +821,34 @@ const maskOf = (style: CSSStyleDeclaration) => {
       } satisfies Mask);
 };
 
+const fadeOf = (style: CSSStyleDeclaration, size: Size) => {
+  const layers = backgroundLayers(maskProperty(style, "image"));
+  const [only] = layers;
+
+  if (layers.length !== 1 || only === undefined) {
+    return null;
+  }
+
+  const tile = imageRect(
+    layerAt(maskProperty(style, "size"), 0),
+    layerAt(maskProperty(style, "position"), 0),
+    size,
+    null
+  );
+
+  const gradient = gradientPaint(only, stopColor, tile.w, tile.h);
+
+  return (
+    gradient &&
+    gradientOnBox(
+      gradient,
+      tile,
+      size,
+      repeats(layerAt(maskProperty(style, "repeat"), 0))
+    )
+  );
+};
+
 const paintsSomething = (paint: Paint) =>
   paint.opacity > 0 &&
   (paint.type === "SOLID" ||
@@ -1150,15 +1179,34 @@ class Walker {
       return null;
     }
 
+    const style = styleOf(el);
     const rect = el.getBoundingClientRect();
     const scale = (this.#transforms[depth] ?? 1) * (el.currentCSSZoom ?? 1);
+    const size = { w: rect.width, h: rect.height };
 
-    const outline = clipPathOutline(
-      styleOf(el).clipPath,
-      rect.width,
-      rect.height,
-      scale
-    );
+    const box = {
+      x: rect.left - parent.left,
+      y: rect.top - parent.top,
+      ...size,
+    };
+
+    const fade = fadeOf(style, size);
+
+    const faded =
+      fade === null
+        ? layer
+        : maskedBy(
+            layer,
+            snapNode({
+              kind: "ROUNDED_RECTANGLE",
+              name: "mask-image",
+              ...size,
+              fills: [fade],
+            }),
+            box
+          );
+
+    const outline = clipPathOutline(style.clipPath, size.w, size.h, scale);
 
     if (outline === UNREADABLE) {
       this.#warnings.push(CLIP_LEFT_OUT);
@@ -1169,14 +1217,7 @@ class Walker {
         ? null
         : outlineLayer(outline.subs, "clip-path", MASK_FILL, outline.nonZero);
 
-    return mask === null
-      ? layer
-      : maskedBy(layer, mask, {
-          x: rect.left - parent.left,
-          y: rect.top - parent.top,
-          w: rect.width,
-          h: rect.height,
-        });
+    return mask === null ? faded : maskedBy(faded, mask, box);
   }
 
   async layerOf(

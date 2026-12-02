@@ -74,7 +74,7 @@
     </td>
     <td width="50%" valign="top">
       <h3>Paints</h3>
-      Background colours, linear, radial and conic gradients, box shadows, blurs (<code>filter</code>, <code>backdrop-filter</code>), background images (cover, contain, tiled), borders per side (dashed and dotted too), outlines, opacity and blend modes. Colours in any CSS syntax the browser understands, <code>oklch()</code> and <code>color()</code> included. A shadow that only spreads (<code>inset 0 0 0 1px</code>, Tailwind's <code>ring-*</code>) pastes as a stroke, icons drawn with <code>mask-image</code> paste as their shape, and <code>clip-path</code> shapes (circle, ellipse, inset, polygon, path) paste as masks.
+      Background colours, linear, radial and conic gradients, box shadows, blurs (<code>filter</code>, <code>backdrop-filter</code>), background images (cover, contain, tiled), borders per side (dashed and dotted too), outlines, opacity and blend modes. Colours in any CSS syntax the browser understands, <code>oklch()</code> and <code>color()</code> included. A shadow that only spreads (<code>inset 0 0 0 1px</code>, Tailwind's <code>ring-*</code>) pastes as a stroke, icons drawn with <code>mask-image</code> paste as their shape, <code>clip-path</code> shapes (circle, ellipse, inset, polygon, path) and gradient <code>mask-image</code> fades paste as masks.
     </td>
   </tr>
   <tr>
@@ -169,7 +169,7 @@ The main ones:
 - `row-reverse` and `column-reverse` paste forward, and `fr` grid tracks paste at their measured pixel size.
 - `::before` and `::after` paste only as absolutely positioned boxes (badges, dots), without their text.
 - `<textarea>` text and WebGL canvases are left out.
-- Gradient masks (fades) are ignored.
+- Of several <code>mask-image</code> layers (gradient borders drawn with <code>mask-composite</code>), none paste.
 
 The full list is in [AGENTS.md](AGENTS.md#known-limits). If a page pastes wrong and it isn't there, please [open an issue](https://github.com/joaosantos99/figcraft-snapshot/issues/new/choose).
 
