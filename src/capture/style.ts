@@ -319,6 +319,39 @@ export const strokeFrom = (sides: readonly BorderSide[]) => {
 };
 
 /**
+ * The stroke an `outline` draws: outside the box, dashed or dotted like a border, the browser's
+ * focus ring (`auto`) solid. `outline-offset` has no stroke to become, so it is left out. `null`
+ * when the outline doesn't show.
+ *
+ * @param outline - The outline's width, colour and computed `outline-style`.
+ * @returns The stroke, or `null`.
+ */
+export const outlineStroke = (outline: BorderSide) => {
+  const style = outline.style ?? "none";
+
+  if (
+    style === "none" ||
+    style === "hidden" ||
+    outline.width <= 0 ||
+    outline.color === null ||
+    outline.color.a <= 0
+  ) {
+    return null;
+  }
+
+  const dash = borderDash(style, outline.width);
+
+  return {
+    color: outline.color,
+    weight: outline.width,
+    independent: false,
+    weights: null,
+    align: "OUTSIDE",
+    ...(dash !== null && { dash }),
+  } satisfies Stroke;
+};
+
+/**
  * Whether a computed `transform` squashes the box to nothing (`scale(0)`, a 2D determinant of
  * 0), which pages use to hide things they animate in, like a bag's badge. The determinant is of
  * the x and y columns: a b c d in 2D, m11 m12 m21 m22 in 3D.

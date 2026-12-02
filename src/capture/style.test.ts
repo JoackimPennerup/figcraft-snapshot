@@ -9,6 +9,7 @@ import {
   radiusOf,
   scaleModeOf,
   borderDash,
+  outlineStroke,
   sizeLimits,
   strokeFrom,
   textAlignOf,
@@ -375,5 +376,46 @@ describe(sizeLimits, () => {
     // WHEN reading its limits at that scale
     // THEN the minimum is 100px
     expect(sizeLimits(style, 0.5)?.minW).toBe(100);
+  });
+});
+
+describe(outlineStroke, () => {
+  const black = { r: 0, g: 0, b: 0, a: 1 };
+
+  it("strokes a solid outline outside the box", () => {
+    // GIVEN a 2px solid outline
+    const outline = { width: 2, color: black, style: "solid" };
+
+    // WHEN reading its stroke
+    // THEN it is a 2px stroke outside the box
+    expect(outlineStroke(outline)).toStrictEqual({
+      color: black,
+      weight: 2,
+      independent: false,
+      weights: null,
+      align: "OUTSIDE",
+    });
+  });
+
+  it("dashes a dashed outline", () => {
+    // GIVEN a 1px dashed outline
+    const outline = { width: 1, color: black, style: "dashed" };
+
+    // WHEN reading its stroke
+    // THEN it is dashed like a border
+    expect(outlineStroke(outline)?.dash).toStrictEqual([3, 2]);
+  });
+
+  it("has no stroke for no outline", () => {
+    // GIVEN outlines turned off, without width, and transparent
+    const outlines = [
+      { width: 2, color: black, style: "none" },
+      { width: 0, color: black, style: "solid" },
+      { width: 2, color: null, style: "solid" },
+    ];
+
+    // WHEN reading their strokes
+    // THEN there are none
+    expect(outlines.map(outlineStroke)).toStrictEqual([null, null, null]);
   });
 });

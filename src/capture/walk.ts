@@ -66,6 +66,7 @@ import {
   blendOf,
   isCollapsed,
   isTurned,
+  outlineStroke,
   radiusOf,
   scaleModeOf,
   sizeLimits,
@@ -528,8 +529,18 @@ const inlineOf = (
   control: string | null
 ) => (control === null ? inlineItems(el, style) : null);
 
+const outlineOf = (style: CSSStyleDeclaration) =>
+  outlineStroke({
+    width: Number.parseFloat(style.outlineWidth) || 0,
+    color: cssColor(style.outlineColor),
+    style: style.outlineStyle,
+  });
+
 const drawnStroke = (style: CSSStyleDeclaration, scale: number) =>
-  scaledStroke(strokeOf(style) ?? ringStroke(style.boxShadow), scale);
+  scaledStroke(
+    strokeOf(style) ?? ringStroke(style.boxShadow) ?? outlineOf(style),
+    scale
+  );
 
 const backdropFilterOf = (style: CSSStyleDeclaration) =>
   style.backdropFilter ||
