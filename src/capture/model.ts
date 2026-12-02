@@ -78,12 +78,6 @@ export interface VectorSegment {
   readonly tb: Point;
 }
 
-/** One filled area of a vector network: its loops' segments, and how they wind. */
-export interface VectorRegion {
-  readonly nonZero: boolean;
-  readonly loops: readonly (readonly number[])[];
-}
-
 /**
  * The editable shape of a vector layer: vertices, the cubic segments joining them, and the filled
  * regions the closed loops of segments make. Coordinates are in the space of `size`, which
