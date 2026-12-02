@@ -1,0 +1,113 @@
+/* Docked on the right over the page; it takes the pointer only once the picker is done. */
+:host {
+  position: fixed !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  z-index: 2147483647 !important;
+  width: min(380px, 45vw) !important;
+  pointer-events: none !important;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  border-left: 1px solid #334155;
+  background: rgb(15 23 42 / 0.96);
+  color: #e2e8f0;
+  font:
+    11px/1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  pointer-events: none;
+}
+
+.panel.live {
+  pointer-events: auto;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid #334155;
+  font-weight: 600;
+}
+
+.head span {
+  flex: 1;
+}
+
+.head button {
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: #334155;
+  color: #f8fafc;
+  font: inherit;
+  cursor: pointer;
+}
+
+.body {
+  flex: 1;
+  overflow: auto;
+  padding: 8px 10px;
+  user-select: text;
+}
+
+.env {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 1px 10px;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #334155;
+}
+
+.env dt {
+  color: #94a3b8;
+}
+
+.env dd {
+  overflow-wrap: anywhere;
+}
+
+.entry {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  margin-bottom: 3px;
+}
+
+.at {
+  color: #64748b;
+  text-align: right;
+  padding-right: 8px;
+}
+
+.warn .label {
+  color: #fbbf24;
+}
+
+.error .label {
+  color: #f87171;
+}
+
+.detail {
+  grid-column: 2;
+  color: #94a3b8;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.empty {
+  color: #64748b;
+}

@@ -100,6 +100,8 @@ import type { ArchiveImage } from "@/src/fig/archive";
 
 const PICKER_OVERLAY_TAG = "FIGCRAFT-SNAPSHOT";
 
+const DEBUG_PANEL_TAG = "FIGCRAFT-SNAPSHOT-DEBUG";
+
 const SKIP_TAGS = new Set([
   "SCRIPT",
   "STYLE",
@@ -122,6 +124,7 @@ const SKIP_TAGS = new Set([
   "COL",
   "COLGROUP",
   PICKER_OVERLAY_TAG,
+  DEBUG_PANEL_TAG,
 ]);
 
 const MAX_DEPTH = 100;

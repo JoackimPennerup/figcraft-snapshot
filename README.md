@@ -202,6 +202,7 @@ bun run dev:firefox  # the same in Firefox
 bun run build        # .output/chrome-mv3, ready for Load unpacked
 bun run zip          # the store zip (zip:firefox for Firefox)
 bun run build:safari # .output/safari-mv3, for Safari's Develop ▸ Add Temporary Extension
+bun run build:debug  # with a debug panel on the page; build:firefox:debug, build:safari:debug, dev:debug, dev:firefox:debug too
 bun run safari       # once: the same, wrapped as a Swift Xcode project in safari/ (macOS only, gitignored)
 bun run compile      # type check
 bun run test         # vitest

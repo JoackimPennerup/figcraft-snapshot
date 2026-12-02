@@ -3,6 +3,7 @@ import { createShadowRootUi } from "wxt/utils/content-script-ui/shadow-root";
 
 import { startFigWrite, writeFigToClipboard } from "@/src/clipboard/write";
 import type { FigWrite } from "@/src/clipboard/write";
+import { DEBUG, debugRestart, debugStep } from "@/src/debug/debug";
 import {
   hoverTarget,
   otherSiteFrames,
@@ -84,6 +85,16 @@ export interface PickerOptions {
 export type PickerResult = Picked | "up" | undefined;
 
 const NOTICE_MS = 3200;
+
+const pickLabel = (remote: string | undefined, site: true | undefined) => {
+  if (site) {
+    return "picked the whole site";
+  }
+
+  return remote === undefined
+    ? "picked"
+    : "picked inside another site's iframe";
+};
 
 const UNANSWERED_OFFER_MS = 30_000;
 
@@ -225,6 +236,14 @@ export const openPicker = async (
     element: Element,
     { remote, site }: Pick<Picked, "remote" | "site"> = {}
   ) => {
+    if (DEBUG) {
+      debugRestart();
+      debugStep(
+        pickLabel(remote, site),
+        describeElement(element, pageRect(element))
+      );
+    }
+
     stopListening();
     box.hidden = true;
     label.hidden = true;

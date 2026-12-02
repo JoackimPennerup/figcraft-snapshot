@@ -2,6 +2,7 @@ import { browser } from "wxt/browser";
 
 import type { FramePickOutcome } from "@/entrypoints/picker.content/picker";
 import type { FramePage, ReadFrame } from "@/src/capture/walk";
+import { debugStep, debugWarn } from "@/src/debug/debug";
 import {
   FRAME_REQUEST,
   isFrameMessage,
@@ -142,14 +143,24 @@ const ask = async (
   frame.contentWindow?.postMessage(request, "*");
 };
 
+const frameHost = (frame: HTMLIFrameElement) =>
+  URL.canParse(frame.src) ? new URL(frame.src).host : frame.src || "(no src)";
+
 const readFrame: ReadFrame = async (frame) => {
   const id = randomId();
   const start = awaitStart(id);
   const { page, expire } = awaitPage(id);
   expire();
   await ask(frame, "capture", id);
+  const answer = (await start) ? await page : FRAME_SILENT;
 
-  return (await start) ? await page : FRAME_SILENT;
+  if (isReason(answer)) {
+    debugWarn(`iframe ${frameHost(frame)}`, answer);
+  } else {
+    debugStep(`iframe ${frameHost(frame)}`, "read");
+  }
+
+  return answer;
 };
 
 /**

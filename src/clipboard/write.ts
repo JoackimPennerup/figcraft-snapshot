@@ -1,5 +1,7 @@
 import { toBase64 } from "@/src/clipboard/base64";
 import { designClipboardHtml } from "@/src/clipboard/design-html";
+import { debugError, debugStep } from "@/src/debug/debug";
+import { formatBytes } from "@/src/debug/log";
 
 /**
  * Put a `.fig` file on the clipboard the way FigCraft pastes design layers. The write starts at
@@ -9,12 +11,25 @@ import { designClipboardHtml } from "@/src/clipboard/design-html";
  * @param fig - the `.fig` file's bytes, while they are still being built
  */
 export const writeFigToClipboard = async (fig: Promise<Uint8Array>) => {
-  const html = fig.then(
-    (bytes) =>
-      new Blob([designClipboardHtml(toBase64(bytes))], { type: "text/html" })
+  debugStep(
+    "clipboard write started",
+    `user activation ${"userActivation" in navigator ? String(navigator.userActivation.isActive) : "unknown"}, page focused ${String(document.hasFocus())}`
   );
 
-  await navigator.clipboard.write([new ClipboardItem({ "text/html": html })]);
+  const html = fig.then((bytes) => {
+    const text = designClipboardHtml(toBase64(bytes));
+    debugStep("clipboard data ready", `${formatBytes(text.length)} of HTML`);
+
+    return new Blob([text], { type: "text/html" });
+  });
+
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ "text/html": html })]);
+    debugStep("clipboard written");
+  } catch (error) {
+    debugError("clipboard write refused", error);
+    throw error;
+  }
 };
 
 /** Puts a `.fig` file on the clipboard, its bytes possibly still being built. */

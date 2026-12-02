@@ -1,11 +1,14 @@
 import type { ContentScriptContext } from "wxt/utils/content-script-context";
 
+import { mountDebugPanel } from "@/entrypoints/picker.content/debug-panel";
 import { openPicker } from "@/entrypoints/picker.content/picker";
 import type { Picked } from "@/entrypoints/picker.content/picker";
 import { isIframe } from "@/src/capture/dom";
 import { revealPage } from "@/src/capture/reveal";
 import { OTHER_SITE_FRAME, layerName } from "@/src/capture/walk";
 import type { FigWrite } from "@/src/clipboard/write";
+import { DEBUG, debugError, debugStep, debugWarn } from "@/src/debug/debug";
+import { formatBytes } from "@/src/debug/log";
 import { buildFig, buildFigFromPage, buildFigFromPages } from "@/src/fig/build";
 import { isReason } from "@/src/frames/protocol";
 import {
@@ -32,11 +35,41 @@ const OPEN: unique symbol = Symbol.for("figcraft-snapshot.picker-open");
 
 type Scope = typeof globalThis & { [OPEN]?: boolean };
 
+const debugBuilt = ({
+  bytes,
+  warnings,
+}: {
+  readonly bytes: Uint8Array;
+  readonly warnings: readonly string[];
+}) => {
+  debugStep("built the .fig", formatBytes(bytes.length));
+
+  for (const warning of warnings) {
+    debugWarn("left out", warning);
+  }
+};
+
 const copy = async (element: Element, whole: boolean, write: FigWrite) => {
   const reader = frameReader();
 
   const fig = (whole ? revealPage(window) : Promise.resolve()).then(
-    async () => await buildFig(element, layerName(element), await reader)
+    async () => {
+      if (whole) {
+        debugStep("page revealed");
+      }
+
+      const readFrame = await reader;
+      debugStep(
+        "other sites' iframes",
+        readFrame === undefined
+          ? "no access: left out"
+          : "read through their frames"
+      );
+      const built = await buildFig(element, layerName(element), readFrame);
+      debugBuilt(built);
+
+      return built;
+    }
   );
 
   const [{ warnings }] = await Promise.all([
@@ -56,7 +89,10 @@ const copyFromFrame = async (
       throw new TypeError(page);
     }
 
-    return await buildFigFromPage(page, layerName(element));
+    const built = await buildFigFromPage(page, layerName(element));
+    debugBuilt(built);
+
+    return built;
   });
 
   try {
@@ -67,6 +103,7 @@ const copyFromFrame = async (
 
     notify(copiedMessage(warnings, navigator.userAgent));
   } catch (error) {
+    debugError("copy from the iframe failed", error);
     notify(failedMessage(error));
   }
 };
@@ -96,19 +133,23 @@ const copySite = async ({ notify, status, waitForEnter, write }: Picked) => {
         ...(readFrame && { readFrame }),
         signal: stop.signal,
         progress: ({ page, known, path }) => {
+          debugStep(`page ${String(page)} of ${String(known)}`, path);
           status(crawlingMessage(page, known, path));
         },
       })
   );
 
-  const fig = site.then(async ({ pages, warnings }) => ({
-    pages: pages.length,
-    ...(await buildFigFromPages(
+  const fig = site.then(async ({ pages, warnings }) => {
+    const built = await buildFigFromPages(
       pages,
       warnings,
       layerName(document.documentElement)
-    )),
-  }));
+    );
+
+    debugBuilt(built);
+
+    return { pages: pages.length, ...built };
+  });
 
   try {
     const copied = await write(fig.then(({ bytes }) => bytes))
@@ -119,6 +160,7 @@ const copySite = async ({ notify, status, waitForEnter, write }: Picked) => {
     done.abort();
 
     if (!copied) {
+      debugWarn("the clipboard refused the write: waiting for Enter");
       const writeOnEnter = await waitForEnter(pressToCopyMessage(pages));
 
       if (writeOnEnter === undefined) {
@@ -130,6 +172,7 @@ const copySite = async ({ notify, status, waitForEnter, write }: Picked) => {
 
     notify(siteCopiedMessage(pages, warnings, navigator.userAgent));
   } catch (error) {
+    debugError("site copy failed", error);
     notify(failedMessage(error));
   } finally {
     done.abort();
@@ -167,18 +210,22 @@ const capture = async (picked: Picked) => {
     }
 
     offer(OTHER_SITES_OFFER, browser.runtime.getURL("/allow.html"));
+    debugStep("offered to allow other sites' iframes");
     await framesAllowed();
+    debugStep("other sites allowed: copying again");
     status(ALLOWED_MESSAGE);
     window.focus();
     const again = await copy(element, false, write);
     notify(copiedMessage(again.warnings, navigator.userAgent));
   } catch (error) {
+    debugError("copy failed", error);
     notify(failedMessage(error));
   }
 };
 
 const pickAndCapture = async (ctx: ContentScriptContext, scope: Scope) => {
   scope[OPEN] = true;
+  const panel = DEBUG ? await mountDebugPanel(ctx) : undefined;
 
   const picked = await openPicker(
     ctx,
@@ -186,6 +233,7 @@ const pickAndCapture = async (ctx: ContentScriptContext, scope: Scope) => {
   );
 
   scope[OPEN] = false;
+  panel?.live();
 
   if (picked !== undefined && picked !== "up") {
     await capture(picked);

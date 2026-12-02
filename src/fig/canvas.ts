@@ -1,3 +1,6 @@
+import { debugStep, debugWarn } from "@/src/debug/debug";
+import { describeError, formatBytes } from "@/src/debug/log";
+
 const MAGIC = "fig-kiwi";
 const VERSION = 101;
 
@@ -49,8 +52,24 @@ const compressRaw = async (bytes: Uint8Array) => {
  * @param bytes - the bytes to compress
  * @returns the deflated bytes
  */
-export const deflateRaw = async (bytes: Uint8Array) =>
-  await compressRaw(bytes).catch(() => storeRaw(bytes));
+export const deflateRaw = async (bytes: Uint8Array) => {
+  try {
+    const deflated = await compressRaw(bytes);
+    debugStep(
+      "deflated",
+      `${formatBytes(bytes.length)} → ${formatBytes(deflated.length)}`
+    );
+
+    return deflated;
+  } catch (error) {
+    debugWarn(
+      "CompressionStream refused: stored uncompressed",
+      describeError(error)
+    );
+
+    return storeRaw(bytes);
+  }
+};
 
 /**
  * `canvas.fig`: the `fig-kiwi` magic and a little-endian u32 version, then the binary schema and
