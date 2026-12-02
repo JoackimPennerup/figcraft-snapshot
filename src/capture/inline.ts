@@ -5,6 +5,7 @@ import {
   isText,
   styleOf,
 } from "@/src/capture/dom";
+import { linkOf } from "@/src/capture/link";
 import type { CharacterStyle } from "@/src/capture/model";
 import { textAlignOf, transformText } from "@/src/capture/style";
 import { lineCount } from "@/src/capture/text";
@@ -597,6 +598,9 @@ export const clippedToNothing = (
   return right - left < 2 || bottom - top < 2;
 };
 
+const linked = (base: CharacterStyle, link: string | null) =>
+  link === null ? base : ({ ...base, link } satisfies CharacterStyle);
+
 /**
  * `items` as one run of text in the element at `rect` with computed `style`: its characters, line
  * breaks and styled stretches, placed where the browser drew them, at the box its lines take.
@@ -666,10 +670,19 @@ export const inlineRun = (
     return null;
   }
 
+  const linkAt = (owner: number) => {
+    const item = items[owner];
+
+    return item === undefined || item === "break" ? null : linkOf(item.node);
+  };
+
+  const links = new Set(text.owners.map(linkAt));
+  const [shared = null] = links.size === 1 ? links : [];
+
   const runs = styleRuns(
     text.owners,
-    (owner) => characterStyleOf(styleAt(owner)),
-    characterStyleOf(style)
+    (owner) => linked(characterStyleOf(styleAt(owner)), linkAt(owner)),
+    linked(characterStyleOf(style), shared)
   );
 
   const top = px(style.borderTopWidth) + px(style.paddingTop);
@@ -686,6 +699,7 @@ export const inlineRun = (
     wraps: false,
     characterStyleIds: runs.ids,
     characterStyles: runs.styles,
+    ...(shared !== null && { link: shared }),
   } satisfies TextRun;
 };
 

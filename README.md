@@ -80,7 +80,7 @@
   <tr>
     <td width="50%" valign="top">
       <h3>Text</h3>
-      Text layers with the page's font family, weight, size, line height, letter spacing, decoration, case and colour, mixed styles inside one paragraph, preformatted whitespace, and list markers drawn outside their items. Text the page hides on purpose (screen-reader-only boxes, off-screen indents) stays out.
+      Text layers with the page's font family, weight, size, line height, letter spacing, decoration, case and colour, mixed styles inside one paragraph, links (<code>&lt;a href&gt;</code>) on the text they cover, preformatted whitespace, and list markers drawn outside their items. Text the page hides on purpose (screen-reader-only boxes, off-screen indents) stays out.
     </td>
     <td width="50%" valign="top">
       <h3>SVGs and images</h3>

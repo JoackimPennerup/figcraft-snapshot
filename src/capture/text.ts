@@ -135,6 +135,8 @@ export interface TextRun {
   /** Per UTF-16 unit: 0 for the element's style, else 1 + an index in `characterStyles`. */
   readonly characterStyleIds: readonly number[];
   readonly characterStyles: readonly CharacterStyle[];
+  /** The address of the link all of it sits in, when it does. */
+  readonly link?: string;
 }
 
 const px = (value: string) => Number.parseFloat(value) || 0;
@@ -320,6 +322,7 @@ export const textStyleOf = (
     alignH: textAlignOf(style.textAlign),
     characterStyleIds: run.characterStyleIds,
     characterStyles: run.characterStyles,
+    ...(run.link !== undefined && { link: run.link }),
   }) satisfies TextStyle;
 
 /**

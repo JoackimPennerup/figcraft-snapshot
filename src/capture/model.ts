@@ -195,6 +195,8 @@ export interface CharacterStyle {
   readonly case: "ORIGINAL" | "UPPER" | "LOWER" | "TITLE";
   readonly decoration: "NONE" | "UNDERLINE" | "STRIKETHROUGH";
   readonly color: Rgba;
+  /** The address of the link it sits in (`<a href>`). */
+  readonly link?: string;
 }
 
 /** A text layer's characters, its own style, and the styled runs inside it. */

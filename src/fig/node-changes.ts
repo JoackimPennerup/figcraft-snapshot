@@ -301,6 +301,7 @@ const styledRuns = (text: TextStyle, layerFills: boolean) => {
       letterSpacing: style.letterSpacing,
       textCase: style.case,
       textDecoration: style.decoration,
+      ...(style.link !== undefined && { hyperlink: { url: style.link } }),
       ...fillPaints(style),
     })),
   };
@@ -324,6 +325,7 @@ const textFields = (node: SnapNode) => {
     textAlignHorizontal: text.alignH,
     textAlignVertical: "TOP",
     textAutoResize: text.autoResize,
+    ...(text.link !== undefined && { hyperlink: { url: text.link } }),
     ...(text.maxLines > 0 && {
       textTruncation: "ENDING",
       maxLines: text.maxLines,

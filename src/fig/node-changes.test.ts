@@ -377,4 +377,34 @@ describe("deep trees", () => {
       },
     ]);
   });
+
+  it("links text to its address, and runs to theirs", () => {
+    // GIVEN text in a link, with a run in another link
+    const linked = snapNode({
+      kind: "TEXT",
+      name: "Read the docs",
+      w: 100,
+      h: 20,
+      text: {
+        ...TEXT,
+        chars: "Read the docs",
+        link: "https://example.com/",
+        characterStyleIds: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1],
+        characterStyles: [{ ...TEXT, link: "https://example.com/docs" }],
+      },
+    });
+
+    // WHEN turning it into node changes
+    const change = nodeChanges([linked], "Snapshot").changes.at(2);
+
+    // THEN the layer and the run each carry their link
+    expect(change).toMatchObject({
+      hyperlink: { url: "https://example.com/" },
+      textData: {
+        styleOverrideTable: [
+          { hyperlink: { url: "https://example.com/docs" } },
+        ],
+      },
+    });
+  });
 });
