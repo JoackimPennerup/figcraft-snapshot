@@ -121,9 +121,11 @@ FigCraft Snapshot isn't on Firefox Add-ons yet. Every [release](https://github.c
 
 1. Download `figcraft-snapshot-<version>-firefox.zip` from the latest release.
 2. Open `about:debugging#/runtime/this-firefox` and click **Load Temporary Add-on…**.
-3. Choose the zip. Firefox removes temporary add-ons when it restarts.
+3. Choose the zip. Firefox removes temporary add-ons when it restarts. Or build it yourself: see [Development](#development).
 
-Or build it yourself: see [Development](#development).
+**Safari**
+
+Safari only runs extensions that ship inside an app from the App Store, and FigCraft Snapshot isn't there yet. To try it now, build it yourself and add it from Safari's **Develop** menu — see [Development](#development) and [AGENTS.md](AGENTS.md#safari).
 
 ## Use it
 
@@ -199,6 +201,8 @@ bun run dev:firefox  # the same in Firefox
 ```sh
 bun run build        # .output/chrome-mv3, ready for Load unpacked
 bun run zip          # the store zip (zip:firefox for Firefox)
+bun run build:safari # .output/safari-mv3, for Safari's Develop ▸ Add Temporary Extension
+bun run safari       # once: the same, wrapped as a Swift Xcode project in safari/ (macOS only, gitignored)
 bun run compile      # type check
 bun run test         # vitest
 bun run check        # lint and format check

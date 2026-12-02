@@ -21,6 +21,8 @@ bun install          # also runs `wxt prepare` (generated types in .wxt/)
 bun run dev          # Chrome with the extension, opening https://getartcraft.com/apps/figcraft
 bun run build        # .output/chrome-mv3
 bun run zip          # store zip; `:firefox` variants exist for dev, build and zip
+bun run build:safari # .output/safari-mv3, manifest v3 like Chrome (`--mv3`, since WXT defaults Safari to v2)
+bun run safari       # once: builds, then makes safari/ (gitignored), a Swift Xcode project reading .output/safari-mv3
 bun run compile      # tsc --noEmit
 bun run test         # vitest run
 bun run check        # lint + format check
@@ -104,6 +106,16 @@ Then walk `doc.pages` with `doc.node(id)`: `node.layout` (auto layout mode), `no
 - Grant `clipboard-read` / `clipboard-write` to read back what a pick copied.
 - Chrome's new tab page, `about:blank` and `chrome://` pages can't be scripted.
 
+## Safari
+
+- Safari loads the same manifest v3 as Chrome (`bun run build:safari` passes `--mv3`, which WXT needs told, since it would pick v2 there, where the `scripting` API this is built on doesn't exist). The `background.service_worker` the manifest declares runs as a non-persistent background page, which Safari wakes per event like Chrome wakes its service worker, so the background stays stateless as it must.
+- The manifest asks for Safari 17.4, the floor of what the code uses: `Promise.withResolvers`, which the picker is built on. The `scripting` API itself needs 16.4, and `tabs.sendMessage` with a `frameId` (how the background hands a frame's answer to the frame that asked) needs about 17.
+- Safari allows a clipboard write only while the click or key handler that asked for it runs, not after an `await` (Chrome gives 5 s). The picker starts the write in its own handler (`startFigWrite`) and the capture hands it the `.fig` later; Safari waits for it, 15 s and more. When that file's promise rejects, Safari reports only `NotAllowedError`, so the capture's own error is the one shown.
+- Safari's `CompressionStream`, in a content script, refused the chunks of `Blob.stream()` (`Invalid type should be ArrayBuffer`). `deflateRaw` writes the bytes to it directly, and where it still refuses them writes deflate's stored blocks, uncompressed, instead.
+- Safari (26.6 tried) never prompts for the optional `<all_urls>` host permission: `permissions.request` answers from the extension's website access in Safari Settings → Extensions → FigCraft Snapshot → Edit Websites, `false` while Other Websites is Ask, `true` once it is Allow. So the Allow button on the picker's bar grants nothing until the user allows other websites there. Safaris before 26 ignore `optional_host_permissions` altogether.
+- There is no dev runner for Safari (WXT's opens Chrome and Firefox only). To try it: build, then Safari → Settings → Advanced → show features for web developers, Develop → Add Temporary Extension, and pick `.output/safari-mv3`. Rebuilds need re-adding: a temporary extension doesn't reload.
+- `bun run safari` wraps the build in `safari/` (gitignored) as a Swift Xcode project with Apple's `safari-web-extension-converter`, macOS only: the picker is hover and keyboard driven, so there is nothing to pick with on iOS. Run it once: the project reads `.output/safari-mv3` in place rather than copying it, so after that `bun run build:safari` and a rebuild in Xcode pick up changes, and the team you set stays. It refuses to run over an existing `safari/` (delete the folder to regenerate it). Open the project, set your team, archive. App Store submission goes through that containing app.
+
 ## Known limits
 
 - a site copy's pages run inside an iframe, which the odd page notices (`window.top`); pages of sites that refuse to be framed run from `srcdoc`, at `about:srcdoc`, so scripts that read `location` see that; it stops at 50 pages, and the clipboard holds 256 MB of base64
@@ -122,4 +134,5 @@ Then walk `doc.pages` with `doc.node(id)`: `node.layout` (auto layout mode), `no
 - `row-reverse` / `column-reverse` paste forward
 - tiled background images start at the box's corner: FigCraft's tiles have no offset
 - no SVG fallback on the clipboard yet
+- on Safari, other sites' iframes are left out until the user allows other websites in Safari Settings → Extensions → FigCraft Snapshot: the Allow button can't prompt there
 - SVGs become vectors except `background-image: url(*.svg)`, which stays a raster fill; an `<img>` SVG with `object-fit` places by its `preserveAspectRatio` alone; a stroked open path that also fills gets its closing segment stroked

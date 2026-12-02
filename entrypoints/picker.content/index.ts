@@ -5,7 +5,7 @@ import type { Picked } from "@/entrypoints/picker.content/picker";
 import { isIframe } from "@/src/capture/dom";
 import { revealPage } from "@/src/capture/reveal";
 import { OTHER_SITE_FRAME, layerName } from "@/src/capture/walk";
-import { writeFigToClipboard } from "@/src/clipboard/write";
+import type { FigWrite } from "@/src/clipboard/write";
 import { buildFig, buildFigFromPage, buildFigFromPages } from "@/src/fig/build";
 import { isReason } from "@/src/frames/protocol";
 import {
@@ -32,20 +32,25 @@ const OPEN: unique symbol = Symbol.for("figcraft-snapshot.picker-open");
 
 type Scope = typeof globalThis & { [OPEN]?: boolean };
 
-const copy = async (element: Element, whole: boolean) => {
+const copy = async (element: Element, whole: boolean, write: FigWrite) => {
   const reader = frameReader();
 
   const fig = (whole ? revealPage(window) : Promise.resolve()).then(
     async () => await buildFig(element, layerName(element), await reader)
   );
 
-  await writeFigToClipboard(fig.then(({ bytes }) => bytes));
-  const { warnings } = await fig;
+  const [{ warnings }] = await Promise.all([
+    fig,
+    write(fig.then(({ bytes }) => bytes)),
+  ]);
 
   return { warnings, readsFrames: (await reader) !== undefined };
 };
 
-const copyFromFrame = async ({ element, notify }: Picked, id: string) => {
+const copyFromFrame = async (
+  { element, notify, write }: Picked,
+  id: string
+) => {
   const fig = pickedPage(id).then(async (page) => {
     if (isReason(page)) {
       throw new TypeError(page);
@@ -55,8 +60,11 @@ const copyFromFrame = async ({ element, notify }: Picked, id: string) => {
   });
 
   try {
-    await writeFigToClipboard(fig.then(({ bytes }) => bytes));
-    const { warnings } = await fig;
+    const [{ warnings }] = await Promise.all([
+      fig,
+      write(fig.then(({ bytes }) => bytes)),
+    ]);
+
     notify(copiedMessage(warnings, navigator.userAgent));
   } catch (error) {
     notify(failedMessage(error));
@@ -77,7 +85,7 @@ const stopOnEscape = (stop: AbortController, until: AbortSignal) => {
   );
 };
 
-const copySite = async ({ notify, status, waitForEnter }: Picked) => {
+const copySite = async ({ notify, status, waitForEnter, write }: Picked) => {
   const stop = new AbortController();
   const done = new AbortController();
   stopOnEscape(stop, done.signal);
@@ -103,7 +111,7 @@ const copySite = async ({ notify, status, waitForEnter }: Picked) => {
   }));
 
   try {
-    const copied = await writeFigToClipboard(fig.then(({ bytes }) => bytes))
+    const copied = await write(fig.then(({ bytes }) => bytes))
       .then(() => true)
       .catch(() => false);
 
@@ -111,11 +119,13 @@ const copySite = async ({ notify, status, waitForEnter }: Picked) => {
     done.abort();
 
     if (!copied) {
-      if (!(await waitForEnter(pressToCopyMessage(pages)))) {
+      const writeOnEnter = await waitForEnter(pressToCopyMessage(pages));
+
+      if (writeOnEnter === undefined) {
         return;
       }
 
-      await writeFigToClipboard(Promise.resolve(bytes));
+      await writeOnEnter(Promise.resolve(bytes));
     }
 
     notify(siteCopiedMessage(pages, warnings, navigator.userAgent));
@@ -127,7 +137,7 @@ const copySite = async ({ notify, status, waitForEnter }: Picked) => {
 };
 
 const capture = async (picked: Picked) => {
-  const { element, notify, status, offer } = picked;
+  const { element, notify, status, offer, write } = picked;
 
   if (picked.site) {
     await copySite(picked);
@@ -148,7 +158,7 @@ const capture = async (picked: Picked) => {
   }
 
   try {
-    const { warnings, readsFrames } = await copy(element, whole);
+    const { warnings, readsFrames } = await copy(element, whole, write);
 
     if (readsFrames || !warnings.includes(OTHER_SITE_FRAME)) {
       notify(copiedMessage(warnings, navigator.userAgent));
@@ -160,7 +170,7 @@ const capture = async (picked: Picked) => {
     await framesAllowed();
     status(ALLOWED_MESSAGE);
     window.focus();
-    const again = await copy(element, false);
+    const again = await copy(element, false, write);
     notify(copiedMessage(again.warnings, navigator.userAgent));
   } catch (error) {
     notify(failedMessage(error));

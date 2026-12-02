@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 
-import { encodeCanvas } from "@/src/fig/canvas";
+import { encodeCanvas, storeRaw } from "@/src/fig/canvas";
 
 const inflateRaw = async (bytes: Uint8Array) => {
   const stream = new Blob([new Uint8Array(bytes)])
@@ -47,5 +47,29 @@ describe(encodeCanvas, () => {
         [4, 5, 6, 7],
       ],
     });
+  });
+});
+
+describe(storeRaw, () => {
+  it("stores bytes spanning several blocks as deflate an inflater reads back", async () => {
+    // GIVEN 150,000 bytes, more than two 65,535-byte stored blocks
+    const bytes = Uint8Array.from({ length: 150_000 }, (_, i) => i % 251);
+
+    // WHEN storing them as raw deflate
+    const stored = storeRaw(bytes);
+
+    // THEN they inflate back to the same bytes
+    await expect(inflateRaw(stored)).resolves.toStrictEqual(bytes);
+  });
+
+  it("stores no bytes as one empty final block", async () => {
+    // GIVEN no bytes
+    const bytes = new Uint8Array(0);
+
+    // WHEN storing them as raw deflate
+    const stored = storeRaw(bytes);
+
+    // THEN they inflate back to nothing
+    await expect(inflateRaw(stored)).resolves.toStrictEqual(bytes);
   });
 });

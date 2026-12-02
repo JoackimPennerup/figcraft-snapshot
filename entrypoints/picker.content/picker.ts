@@ -1,6 +1,8 @@
 import type { ContentScriptContext } from "wxt/utils/content-script-context";
 import { createShadowRootUi } from "wxt/utils/content-script-ui/shadow-root";
 
+import { startFigWrite, writeFigToClipboard } from "@/src/clipboard/write";
+import type { FigWrite } from "@/src/clipboard/write";
 import {
   hoverTarget,
   otherSiteFrames,
@@ -44,8 +46,18 @@ export interface Picked {
   readonly notify: (message: string) => void;
   /** Show `message` with the extension page at `url` (a button) in the bar, until `notify`. */
   readonly offer: (message: string, url: string) => void;
-  /** Show `message` in the bar until Enter (`true`) or Esc (`false`), which takes it down. */
-  readonly waitForEnter: (message: string) => Promise<boolean>;
+  /**
+   * Put the `.fig` file on the clipboard. The first write was already started by the click or key
+   * that picked, while it counted as the user's gesture (Safari's rule). A nested picker sends its
+   * layers up instead, and a pick inside another site's iframe came from no gesture here: both
+   * write as they go.
+   */
+  readonly write: FigWrite;
+  /**
+   * Show `message` in the bar until Enter, which starts a clipboard write and hands it back, or
+   * Esc (`undefined`), which takes it down.
+   */
+  readonly waitForEnter: (message: string) => Promise<FigWrite | undefined>;
 }
 
 /**
@@ -220,6 +232,8 @@ export const openPicker = async (
 
     const picked: Picked = {
       element,
+      write:
+        remote === undefined && !nested ? startFigWrite() : writeFigToClipboard,
       close: () => {
         ui.remove();
       },
@@ -244,7 +258,7 @@ export const openPicker = async (
       waitForEnter: async (message) => {
         bar.textContent = message;
         const keys = new AbortController();
-        const answer = Promise.withResolvers<boolean>();
+        const answer = Promise.withResolvers<FigWrite | undefined>();
         ctx.onInvalidated(() => {
           keys.abort();
         });
@@ -258,18 +272,18 @@ export const openPicker = async (
             event.preventDefault();
             event.stopImmediatePropagation();
             keys.abort();
-            answer.resolve(event.key === "Enter");
+            answer.resolve(event.key === "Enter" ? startFigWrite() : undefined);
           },
           { capture: true, signal: keys.signal }
         );
 
-        const entered = await answer.promise;
+        const write = await answer.promise;
 
-        if (!entered) {
+        if (write === undefined) {
           ui.remove();
         }
 
-        return entered;
+        return write;
       },
     };
 

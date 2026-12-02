@@ -31,3 +31,6 @@ out
 coverage
 .env*
 !.env.example
+
+# The Xcode project Apple's converter wraps the Safari build in (bun run safari)
+safari

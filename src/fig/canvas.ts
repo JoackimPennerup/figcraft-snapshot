@@ -1,19 +1,56 @@
 const MAGIC = "fig-kiwi";
 const VERSION = 101;
 
+const STORED_BLOCK = 0xff_ff;
+
 /**
- * `bytes` compressed as raw deflate (no zlib header), as `.fig` chunks are.
+ * `bytes` as raw deflate in stored blocks: valid deflate any inflater reads, but not compressed.
+ *
+ * @param bytes - the bytes to store
+ * @returns the deflate stream
+ */
+export const storeRaw = (bytes: Uint8Array) => {
+  const blocks = Math.max(1, Math.ceil(bytes.length / STORED_BLOCK));
+  const out = new Uint8Array(bytes.length + blocks * 5);
+  const view = new DataView(out.buffer);
+  let at = 0;
+
+  for (let block = 0; block < blocks; block += 1) {
+    const from = block * STORED_BLOCK;
+    const piece = bytes.subarray(from, from + STORED_BLOCK);
+    out[at] = block === blocks - 1 ? 1 : 0;
+    view.setUint16(at + 1, piece.length, true);
+    view.setUint16(at + 3, ~piece.length & STORED_BLOCK, true);
+    out.set(piece, at + 5);
+    at += 5 + piece.length;
+  }
+
+  return out;
+};
+
+const compressRaw = async (bytes: Uint8Array) => {
+  const stream = new CompressionStream("deflate-raw");
+  const writer = stream.writable.getWriter();
+
+  const [deflated] = await Promise.all([
+    new Response(stream.readable).arrayBuffer(),
+    writer.write(new Uint8Array(bytes)),
+    writer.close(),
+  ]);
+
+  return new Uint8Array(deflated);
+};
+
+/**
+ * `bytes` as raw deflate (no zlib header), as `.fig` chunks are: compressed by the browser, or in
+ * stored blocks where its `CompressionStream` refuses them (Safari's, in an extension's content
+ * script, takes no chunk as an `ArrayBuffer`).
  *
  * @param bytes - the bytes to compress
  * @returns the deflated bytes
  */
-export const deflateRaw = async (bytes: Uint8Array) => {
-  const stream = new Blob([new Uint8Array(bytes)])
-    .stream()
-    .pipeThrough(new CompressionStream("deflate-raw"));
-
-  return new Uint8Array(await new Response(stream).arrayBuffer());
-};
+export const deflateRaw = async (bytes: Uint8Array) =>
+  await compressRaw(bytes).catch(() => storeRaw(bytes));
 
 /**
  * `canvas.fig`: the `fig-kiwi` magic and a little-endian u32 version, then the binary schema and

@@ -6,7 +6,9 @@ import { defineConfig } from "wxt";
  * permissions; `<all_urls>` is optional, asked for only when a copy meets an iframe from another
  * site, through the Allow button the picker's bar embeds (`allow.html`): the extension's script
  * must run in that frame to read its page. Firefox gets the add-on id AMO signs it under, and
- * declares that it collects no data.
+ * declares that it collects no data. Safari is built as manifest v3 like Chrome
+ * (`bun run build:safari` passes `--mv3`, which WXT needs told, since it would pick v2 there),
+ * and asks for Safari 17.4, the first with `Promise.withResolvers`, which the picker is built on.
  */
 export default defineConfig({
   webExt: {
@@ -20,6 +22,11 @@ export default defineConfig({
           strict_min_version: "140.0",
           data_collection_permissions: { required: ["none"] },
         },
+      },
+    }),
+    ...(browser === "safari" && {
+      browser_specific_settings: {
+        safari: { strict_min_version: "17.4" },
       },
     }),
     name: "FigCraft Snapshot",
