@@ -31,7 +31,7 @@ export interface CrawlOptions {
 
 /** The warning for pages the stage couldn't read. */
 export const UNREADABLE_PAGES =
-  "pages that refuse to be framed, or that lead to another site, were left out";
+  "pages that couldn't be loaded, or that lead to another site, were left out";
 
 /** The warning for pages that took too long to load. */
 export const SLOW_PAGES = `pages slower than ${LOAD_TIMEOUT_MS / 1000} s were left out`;
@@ -113,8 +113,7 @@ export const crawlSite = async (
       return;
     }
 
-    const { win: page } = load;
-    const { href: at } = page.location;
+    const { win: page, url: at } = load;
     const landed = crawlUrl(at, at, origin);
 
     if (landed === null) {
