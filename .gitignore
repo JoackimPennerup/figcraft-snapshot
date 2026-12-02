@@ -34,3 +34,6 @@ coverage
 
 # The Xcode project Apple's converter wraps the Safari build in (bun run safari)
 safari
+
+# The FigCraft import check's build (tools/fig-import)
+target

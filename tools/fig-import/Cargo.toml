@@ -1,0 +1,13 @@
+# Imports a .fig file with FigCraft's own code and prints the layers it made as JSON: what
+# src/fig/figcraft-import.test.ts checks the extension's output against. Cargo.lock pins the
+# FigCraft revision; `cargo update` moves it to FigCraft's latest.
+[package]
+name = "fig-import"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+figcraft-format = { git = "https://github.com/storytold/figcraft" }
+figcraft-doc = { git = "https://github.com/storytold/figcraft" }
+serde_json = "1"
