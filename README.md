@@ -74,7 +74,7 @@
     </td>
     <td width="50%" valign="top">
       <h3>Paints</h3>
-      Background colours, linear, radial and conic gradients, box shadows, blurs (<code>filter</code>, <code>backdrop-filter</code>), background images (cover, contain, tiled), borders per side (dashed and dotted too), outlines, opacity and blend modes. Colours in any CSS syntax the browser understands, <code>oklch()</code> and <code>color()</code> included. A shadow that only spreads (<code>inset 0 0 0 1px</code>, Tailwind's <code>ring-*</code>) pastes as a stroke, and icons drawn with <code>mask-image</code> paste as their shape.
+      Background colours, linear, radial and conic gradients, box shadows, blurs (<code>filter</code>, <code>backdrop-filter</code>), background images (cover, contain, tiled), borders per side (dashed and dotted too), outlines, opacity and blend modes. Colours in any CSS syntax the browser understands, <code>oklch()</code> and <code>color()</code> included. A shadow that only spreads (<code>inset 0 0 0 1px</code>, Tailwind's <code>ring-*</code>) pastes as a stroke, icons drawn with <code>mask-image</code> paste as their shape, and <code>clip-path</code> shapes (circle, ellipse, inset, polygon, path) paste as masks.
     </td>
   </tr>
   <tr>

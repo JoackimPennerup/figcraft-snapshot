@@ -334,7 +334,16 @@ const isVertical = (token: string | undefined) =>
 const isHorizontal = (token: string | undefined) =>
   token === "left" || token === "right";
 
-const centreOf = (tokens: readonly string[], w: number, h: number) => {
+/**
+ * A CSS `<position>` on a `w`×`h` box: one or two keywords, lengths or percentages, in either
+ * order when keywords say which axis they are; the box's centre on an axis without one.
+ *
+ * @param tokens - The position's words, like `["right", "20px"]` or `["25%", "75%"]`.
+ * @param w - The box's width.
+ * @param h - The box's height.
+ * @returns The point, in pixels of the box.
+ */
+export const centreOf = (tokens: readonly string[], w: number, h: number) => {
   const [first, second] = tokens;
 
   if (isVertical(first) || isHorizontal(second)) {

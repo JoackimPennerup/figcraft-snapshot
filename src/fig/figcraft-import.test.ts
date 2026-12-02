@@ -432,4 +432,32 @@ describe.skipIf(FIG_IMPORT === "")("FigCraft's import", () => {
       transform: [0, 1, -1, 0, 70, 0],
     });
   });
+
+  it("masks the layers above a mask", async () => {
+    // GIVEN a square masked by a circle
+    const root = snapNode({
+      name: "avatar",
+      w: 100,
+      h: 100,
+      children: [
+        snapNode({
+          kind: "ROUNDED_RECTANGLE",
+          name: "circle",
+          w: 100,
+          h: 100,
+          radius: { tl: 50, tr: 50, br: 50, bl: 50 },
+          mask: true,
+          fills: [{ type: "SOLID", color: BLACK, opacity: 1 }],
+        }),
+        box("photo", { type: "SOLID", color: WHITE, opacity: 1 }),
+      ],
+    });
+
+    // WHEN FigCraft imports it
+    const { layer } = await imported(root);
+
+    // THEN the circle is a mask by its alpha and the photo isn't
+    expect(layer("circle")).toMatchObject({ is_mask: true });
+    expect(layer("photo")).not.toHaveProperty("is_mask");
+  });
 });

@@ -267,6 +267,8 @@ export interface SnapNode {
   /** Shadows and blurs, the first painted on top, as in CSS. */
   effects: Effect[];
   radius: Radius;
+  /** Whether it masks the layers above it among its siblings, by its alpha. */
+  mask: boolean;
   /** Whether the frame clips its content (`overflow: hidden`). */
   clip: boolean;
   layout: Layout | null;
@@ -316,6 +318,7 @@ export const snapNode = (fields: Partial<SnapNode>) => {
     stroke: null,
     effects: [],
     radius: NO_RADIUS,
+    mask: false,
     clip: false,
     layout: null,
     positioned: false,

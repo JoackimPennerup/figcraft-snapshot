@@ -534,6 +534,7 @@ export const nodeChanges = (
       ...frameFields(node, columnIds, rowIds),
       ...childFields(node, parent),
       ...limitFields(node),
+      ...(node.mask && { mask: true, maskType: "ALPHA" }),
       ...textFields(node),
       ...vectorFields(node, blobs),
     });

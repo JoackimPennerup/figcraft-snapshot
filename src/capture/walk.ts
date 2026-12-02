@@ -14,6 +14,7 @@ import {
   imageRect,
   repeats,
 } from "@/src/capture/background-image";
+import { clipPathOutline, UNREADABLE } from "@/src/capture/clip-path";
 import { cssColor, stopColor } from "@/src/capture/color";
 import {
   boxChildren,
@@ -43,6 +44,7 @@ import {
 import { inlineItems, inlineRuns } from "@/src/capture/inline";
 import { layoutOf, markFlow, paddingOf } from "@/src/capture/layout";
 import { listOrdinal, markerText } from "@/src/capture/marker";
+import { maskedBy } from "@/src/capture/mask";
 import { snapNode } from "@/src/capture/model";
 import type {
   Effect,
@@ -73,6 +75,7 @@ import {
 } from "@/src/capture/style";
 import {
   isSvgRoot,
+  outlineLayer,
   svgMarkup,
   svgMarkupNodes,
   svgSourceLooksLikeSvg,
@@ -147,6 +150,15 @@ const TOO_DEEP = `layers nested more than ${MAX_DEPTH} deep were left out`;
 export const OTHER_SITE_FRAME = "iframes from other sites were left out";
 
 const TURNED = "rotated or skewed elements were pasted straight";
+
+const CLIP_LEFT_OUT =
+  "clip paths other than circle, ellipse, inset, polygon and path were left out";
+
+const MASK_FILL: Paint = {
+  type: "SOLID",
+  color: { r: 0, g: 0, b: 0, a: 1 },
+  opacity: 1,
+};
 
 const FILTER_LEFT_OUT = "filters other than blur and drop-shadow were left out";
 
@@ -1108,7 +1120,7 @@ class Walker {
     const turn = hasInlineStyle(el) ? turnOf(styleOf(el)) : null;
 
     if (turn === null || !hasInlineStyle(el)) {
-      return await this.layerOf(el, parent, depth, parentLayout);
+      return await this.maskedLayerOf(el, parent, depth, parentLayout);
     }
 
     const drawn = el.getBoundingClientRect();
@@ -1116,7 +1128,7 @@ class Walker {
 
     try {
       const box = el.getBoundingClientRect();
-      const layer = await this.layerOf(el, parent, depth, parentLayout);
+      const layer = await this.maskedLayerOf(el, parent, depth, parentLayout);
 
       return layer === null
         ? null
@@ -1124,6 +1136,47 @@ class Walker {
     } finally {
       restore();
     }
+  }
+
+  async maskedLayerOf(
+    el: Element,
+    parent: DOMRect,
+    depth: number,
+    parentLayout: Layout | null
+  ) {
+    const layer = await this.layerOf(el, parent, depth, parentLayout);
+
+    if (layer === null) {
+      return null;
+    }
+
+    const rect = el.getBoundingClientRect();
+    const scale = (this.#transforms[depth] ?? 1) * (el.currentCSSZoom ?? 1);
+
+    const outline = clipPathOutline(
+      styleOf(el).clipPath,
+      rect.width,
+      rect.height,
+      scale
+    );
+
+    if (outline === UNREADABLE) {
+      this.#warnings.push(CLIP_LEFT_OUT);
+    }
+
+    const mask =
+      outline === null || outline === UNREADABLE
+        ? null
+        : outlineLayer(outline.subs, "clip-path", MASK_FILL, outline.nonZero);
+
+    return mask === null
+      ? layer
+      : maskedBy(layer, mask, {
+          x: rect.left - parent.left,
+          y: rect.top - parent.top,
+          w: rect.width,
+          h: rect.height,
+        });
   }
 
   async layerOf(

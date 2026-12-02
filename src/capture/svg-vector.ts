@@ -540,6 +540,52 @@ const networkOf = (
   return { vertices, segments, loops };
 };
 
+/**
+ * A vector layer for an outline drawn in a box's pixels, placed in that box and filled.
+ *
+ * @param subs - The outline.
+ * @param name - The layer's name.
+ * @param fill - Its fill.
+ * @param nonZero - Whether it fills by the non-zero rule, else even-odd.
+ * @returns The layer, or `null` when the outline is empty.
+ */
+export const outlineLayer = (
+  subs: readonly Subpath[],
+  name: string,
+  fill: Paint,
+  nonZero = true
+) => {
+  if (subs.length === 0) {
+    return null;
+  }
+
+  const box = boundsOf(subs);
+  const w = Math.max(box.w, HAIRLINE);
+  const h = Math.max(box.h, HAIRLINE);
+
+  const { vertices, segments, loops } = networkOf(
+    subs,
+    { x: box.x, y: box.y, w, h },
+    fill
+  );
+
+  return snapNode({
+    kind: "VECTOR",
+    name,
+    x: box.x,
+    y: box.y,
+    w,
+    h,
+    fills: [fill],
+    network: {
+      vertices,
+      segments,
+      regions: loops.length > 0 ? [{ nonZero, loops }] : [],
+      size: { w, h },
+    },
+  });
+};
+
 const shift = (nodes: SnapNode[], dx: number, dy: number) => {
   for (const node of nodes) {
     node.x -= dx;
