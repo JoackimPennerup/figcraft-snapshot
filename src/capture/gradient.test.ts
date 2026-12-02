@@ -12,6 +12,7 @@ import {
 import type { ResolveColor } from "@/src/capture/gradient";
 import type { Rgba } from "@/src/capture/model";
 import {
+  conicGradientTransform,
   linearGradientTransform,
   radialGradientTransform,
 } from "@/src/fig/geometry";
@@ -203,6 +204,34 @@ describe(gradientPaint, () => {
     expect(paint).toMatchObject({
       type: "GRADIENT_RADIAL",
       transform: radialGradientTransform([60, 20], r, r, 200, 100),
+    });
+  });
+
+  it("makes a conic gradient paint from its angle around its centre", () => {
+    // GIVEN a conic gradient from 45deg at 25% 75%
+    const css = "conic-gradient(from 45deg at 25% 75%, red, blue)";
+
+    // WHEN making its paint on a 200×100 box
+    const paint = gradientPaint(css, resolve, 200, 100);
+
+    // THEN it is angular, swept from that angle around that point
+    expect(paint).toMatchObject({
+      type: "GRADIENT_ANGULAR",
+      stops: [{ position: 0 }, { position: 1 }],
+      transform: conicGradientTransform([50, 75], 45, 200, 100),
+    });
+  });
+
+  it("places a conic gradient's stops by their angle", () => {
+    // GIVEN a pie chart's stops at a quarter and half a turn
+    const css = "conic-gradient(red 90deg, lime 0.5turn, blue)";
+
+    // WHEN making its paint
+    const paint = gradientPaint(css, resolve, 100, 100);
+
+    // THEN each stop sits at its share of the turn
+    expect(paint).toMatchObject({
+      stops: [{ position: 0.25 }, { position: 0.5 }, { position: 1 }],
     });
   });
 

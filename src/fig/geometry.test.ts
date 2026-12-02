@@ -3,6 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import type { Affine, Point } from "@/src/fig/geometry";
 import {
   IDENTITY,
+  conicGradientTransform,
   invertAffine,
   linearGradientTransform,
   radialGradientTransform,
@@ -99,5 +100,37 @@ describe(radialGradientTransform, () => {
       [1, 0.5],
       [0.5, 1],
     ]);
+  });
+});
+
+describe(conicGradientTransform, () => {
+  it("starts the sweep at the top and turns it clockwise", () => {
+    // GIVEN a conic gradient from the top at the centre of a 200×100 box
+    const transform = conicGradientTransform([100, 50], 0, 200, 100);
+
+    // WHEN placing the centre and the points straight up and right of it, 100px away
+    const points = [
+      apply(transform, [0.5, 0.5]),
+      apply(transform, [0.5, -0.5]),
+      apply(transform, [1, 0.5]),
+    ];
+
+    // THEN the centre is (½, ½), up is where it starts and right a quarter turn on
+    expect(points).toStrictEqual([
+      [0.5, 0.5],
+      [1, 0.5],
+      [0.5, 1],
+    ]);
+  });
+
+  it("starts the sweep at its from angle", () => {
+    // GIVEN a conic gradient from 90deg on a square box
+    const transform = conicGradientTransform([50, 50], 90, 100, 100);
+
+    // WHEN placing the point to the right of the centre
+    const start = apply(transform, [1, 0.5]);
+
+    // THEN that is where it starts
+    expect(start).toStrictEqual([1, 0.5]);
   });
 });

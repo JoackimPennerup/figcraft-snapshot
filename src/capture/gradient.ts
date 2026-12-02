@@ -1,5 +1,6 @@
 import type { GradientStop, Paint, Rgba } from "@/src/capture/model";
 import {
+  conicGradientTransform,
   linearGradientTransform,
   radialGradientTransform,
 } from "@/src/fig/geometry";
@@ -126,7 +127,7 @@ const clearLike = (stops: readonly { readonly color: Rgba }[], i: number) => {
 const CLEAR: Rgba = { r: 0, g: 0, b: 0, a: 0 };
 
 /**
- * Colour stops (`red`, `red 40%`, `red 12px`) with the colours resolved and positions as CSS
+ * Colour stops (`red`, `red 40%`, `red 12px`, a conic gradient's `red 90deg`) with the colours resolved and positions as CSS
  * places them. A transparent stop takes its nearest visible neighbour's colour at no opacity, so
  * the fade stays that colour, as CSS blends it, instead of passing through grey. `length` is the gradient line's length in pixels, for stops placed in pixels.
  * `null` when fewer than two colours resolve.
@@ -144,18 +145,24 @@ export const parseStops = (
   const stops: { color: Rgba; position: number | null }[] = [];
 
   for (const part of parts) {
-    const match = /(?:^|\s)(?<value>-?[\d.]+)(?<unit>%|px)\s*$/u.exec(part);
+    const match =
+      /(?:^|\s)(?<value>-?[\d.]+)(?<unit>%|px|deg|grad|rad|turn)\s*$/iu.exec(
+        part
+      );
+
     const value = match?.groups?.value;
+    const unit = match?.groups?.unit?.toLowerCase();
     const color = resolve(match ? part.slice(0, match.index).trim() : part);
 
     if (color) {
       let position: number | null = null;
 
-      if (value !== undefined) {
-        position =
-          match?.groups?.unit === "%"
-            ? Number.parseFloat(value) / 100
-            : Number.parseFloat(value) / Math.max(length, 1e-6);
+      if (value !== undefined && unit === "%") {
+        position = Number.parseFloat(value) / 100;
+      } else if (value !== undefined && unit === "px") {
+        position = Number.parseFloat(value) / Math.max(length, 1e-6);
+      } else if (value !== undefined && unit !== undefined) {
+        position = (angleOf(`${value}${unit}`) ?? 0) / 360;
       }
 
       stops.push({ color, position });
@@ -447,9 +454,39 @@ const radialPaint = (
     : null;
 };
 
+const CONIC_SPEC = /^(?:from|at)\s/iu;
+
+const conicPaint = (
+  args: string,
+  resolve: ResolveColor,
+  w: number,
+  h: number
+) => {
+  const parts = splitTopLevel(args);
+  const [first = ""] = parts;
+  const hasSpec = CONIC_SPEC.test(first);
+  const tokens = hasSpec ? first.toLowerCase().trim().split(/\s+/u) : [];
+  const from = tokens[0] === "from" ? angleOf(tokens[1] ?? "") : null;
+  const at = tokens.indexOf("at");
+
+  const centre: Point =
+    at === -1 ? [w / 2, h / 2] : centreOf(tokens.slice(at + 1), w, h);
+
+  const stops = parseStops(hasSpec ? parts.slice(1) : parts, resolve);
+
+  return stops
+    ? ({
+        type: "GRADIENT_ANGULAR",
+        stops,
+        transform: conicGradientTransform(centre, from ?? 0, w, h),
+        opacity: 1,
+      } satisfies Paint)
+    : null;
+};
+
 /**
  * The paint for a `background-image` gradient on a `w`×`h` box: the first linear one, else the
- * first radial one, placed and shaped as CSS draws it on that box.
+ * first radial one, else the first conic one, placed and shaped as CSS draws it on that box.
  *
  * @param backgroundImage - The computed `background-image`.
  * @param resolve - Reads each stop's colour.
@@ -473,6 +510,12 @@ export const gradientPaint = (
 
   if (radial !== null && radial !== "") {
     return radialPaint(radial, resolve, w, h);
+  }
+
+  const conic = functionArguments(backgroundImage, "conic-gradient");
+
+  if (conic !== null && conic !== "") {
+    return conicPaint(conic, resolve, w, h);
   }
 
   return null;

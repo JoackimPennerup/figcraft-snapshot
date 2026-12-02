@@ -62,7 +62,8 @@ const paintFields = (paint: Paint) => {
     }
 
     case "GRADIENT_LINEAR":
-    case "GRADIENT_RADIAL": {
+    case "GRADIENT_RADIAL":
+    case "GRADIENT_ANGULAR": {
       return {
         ...base,
         stops: paint.stops.map((stop) => ({

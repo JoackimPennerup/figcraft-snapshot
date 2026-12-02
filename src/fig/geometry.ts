@@ -112,6 +112,36 @@ export const linearGradientTransform = (deg: number, w: number, h: number) => {
 };
 
 /**
+ * The paint transform for CSS `conic-gradient(from <deg>deg at <centre>, …)` on a `w`×`h` box. As in
+ * CSS, the sweep starts `deg` clockwise from the top and turns clockwise; FigCraft sweeps from its
+ * `to` handle towards its `width` handle, so those sit a quarter turn apart around the centre, at
+ * the same distance in the box's pixels so the angles aren't stretched.
+ *
+ * @param centre - the gradient's centre, in pixels of the box
+ * @param deg - where the sweep starts, in degrees clockwise from the top
+ * @param w - the box's width
+ * @param h - the box's height
+ * @returns the paint transform
+ */
+export const conicGradientTransform = (
+  centre: Point,
+  deg: number,
+  w: number,
+  h: number
+) => {
+  const angle = (deg * Math.PI) / 180;
+  const radius = Math.max(w, h, MIN_SIZE) / 2;
+  const [x, y] = centre;
+  const scale = toUnit(w, h);
+
+  return radialHandles(
+    scale(centre),
+    scale([x + radius * Math.sin(angle), y - radius * Math.cos(angle)]),
+    scale([x + radius * Math.cos(angle), y + radius * Math.sin(angle)])
+  );
+};
+
+/**
  * The paint transform for a radial gradient in pixels of a `w`×`h` box.
  *
  * @param centre - the gradient's centre

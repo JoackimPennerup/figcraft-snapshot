@@ -17,11 +17,11 @@ export interface GradientStop {
   readonly position: number;
 }
 
-/** One fill of a layer: a solid colour, a linear or radial gradient, or an image. */
+/** One fill of a layer: a solid colour, a linear, radial or conic gradient, or an image. */
 export type Paint =
   | { readonly type: "SOLID"; readonly color: Rgba; readonly opacity: number }
   | {
-      readonly type: "GRADIENT_LINEAR" | "GRADIENT_RADIAL";
+      readonly type: "GRADIENT_LINEAR" | "GRADIENT_RADIAL" | "GRADIENT_ANGULAR";
       readonly stops: readonly GradientStop[];
       readonly transform: Affine;
       readonly opacity: number;
