@@ -407,4 +407,23 @@ describe("deep trees", () => {
       },
     });
   });
+
+  it("writes min and max sizes, 0 on an axis without one", () => {
+    // GIVEN a frame capped at 640px wide and at least 200px tall
+    const frame = snapNode({
+      name: "container",
+      w: 640,
+      h: 300,
+      limits: { minW: null, maxW: 640, minH: 200, maxH: null },
+    });
+
+    // WHEN turning it into node changes
+    const change = nodeChanges([frame], "Snapshot").changes.at(2);
+
+    // THEN each limit sits on its axis
+    expect(change).toMatchObject({
+      minSize: { value: { x: 0, y: 200 } },
+      maxSize: { value: { x: 640, y: 0 } },
+    });
+  });
 });

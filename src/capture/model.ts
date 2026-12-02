@@ -108,6 +108,14 @@ export type Effect =
       readonly radius: number;
     };
 
+/** CSS `min-*` and `max-*` sizes of the border box, in pixels; `null` where unset. */
+export interface SizeLimits {
+  readonly minW: number | null;
+  readonly maxW: number | null;
+  readonly minH: number | null;
+  readonly maxH: number | null;
+}
+
 /** Corner radii: top left, top right, bottom right, bottom left. */
 export interface Radius {
   readonly tl: number;
@@ -262,6 +270,8 @@ export interface SnapNode {
   layout: Layout | null;
   /** `position: absolute` or `fixed`. */
   positioned: boolean;
+  /** `min-width`, `max-width`, `min-height` and `max-height`, when any is set. */
+  limits: SizeLimits | null;
   /** In a flex parent: `flex-grow` \> 0. */
   grow: boolean;
   /** In a flex parent: stretched across. */
@@ -306,6 +316,7 @@ export const snapNode = (fields: Partial<SnapNode>) => {
     clip: false,
     layout: null,
     positioned: false,
+    limits: null,
     grow: false,
     stretch: false,
     flow: false,

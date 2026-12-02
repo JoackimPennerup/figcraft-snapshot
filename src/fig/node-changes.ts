@@ -244,6 +244,25 @@ const autoLayoutFields = (
   };
 };
 
+const limitFields = (node: SnapNode) => {
+  const { limits } = node;
+
+  if (limits === null) {
+    return {};
+  }
+
+  const { minW, maxW, minH, maxH } = limits;
+
+  return {
+    ...((minW !== null || minH !== null) && {
+      minSize: { value: vector(minW ?? 0, minH ?? 0) },
+    }),
+    ...((maxW !== null || maxH !== null) && {
+      maxSize: { value: vector(maxW ?? 0, maxH ?? 0) },
+    }),
+  };
+};
+
 const childFields = (node: SnapNode, parent: Parent) => {
   const { layout } = parent;
 
@@ -491,6 +510,7 @@ export const nodeChanges = (
       verticalConstraint: "MIN",
       ...frameFields(node, columnIds, rowIds),
       ...childFields(node, parent),
+      ...limitFields(node),
       ...textFields(node),
       ...vectorFields(node, blobs),
     });

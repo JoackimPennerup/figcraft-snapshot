@@ -3,6 +3,7 @@ import type {
   Radius,
   Rgba,
   ScaleMode,
+  SizeLimits,
   Stroke,
   TextStyle,
 } from "@/src/capture/model";
@@ -373,4 +374,73 @@ export const isTurned = (transform: string) => {
       : [args[1], args[4]];
 
   return mixed.some((value) => Math.abs(value ?? 0) > 1e-6);
+};
+
+/** The parts of a computed style that limit a box's size. */
+export type SizeLimitStyle = Pick<
+  CSSStyleDeclaration,
+  | "minWidth"
+  | "maxWidth"
+  | "minHeight"
+  | "maxHeight"
+  | "boxSizing"
+  | "paddingTop"
+  | "paddingRight"
+  | "paddingBottom"
+  | "paddingLeft"
+  | "borderTopWidth"
+  | "borderRightWidth"
+  | "borderBottomWidth"
+  | "borderLeftWidth"
+>;
+
+const limitPx = (value: string) =>
+  /^-?[\d.]+px$/u.test(value.trim()) ? Number.parseFloat(value) : null;
+
+/**
+ * A box's `min-*` and `max-*` sizes as limits on its border box, drawn at `scale`. Only pixel
+ * values count: `auto`, `none`, percentages and `calc()` depend on a parent FigCraft may size
+ * differently, and 0 limits nothing. With `box-sizing: content-box` the limits are on the content
+ * box, so the padding and border are added.
+ *
+ * @param style - The element's computed style.
+ * @param scale - The element's scale.
+ * @returns The limits, or `null` when none is set.
+ */
+export const sizeLimits = (style: SizeLimitStyle, scale = 1) => {
+  const content = style.boxSizing === "content-box";
+
+  const sum = (values: readonly string[]) =>
+    content
+      ? values.reduce((total, value) => total + (limitPx(value) ?? 0), 0)
+      : 0;
+
+  const extraW = sum([
+    style.paddingLeft,
+    style.paddingRight,
+    style.borderLeftWidth,
+    style.borderRightWidth,
+  ]);
+
+  const extraH = sum([
+    style.paddingTop,
+    style.paddingBottom,
+    style.borderTopWidth,
+    style.borderBottomWidth,
+  ]);
+
+  const limit = (value: string, extra: number) => {
+    const size = limitPx(value);
+
+    return size === null || size <= 0 ? null : (size + extra) * scale;
+  };
+
+  const limits: SizeLimits = {
+    minW: limit(style.minWidth, extraW),
+    maxW: limit(style.maxWidth, extraW),
+    minH: limit(style.minHeight, extraH),
+    maxH: limit(style.maxHeight, extraH),
+  };
+
+  return Object.values(limits).every((value) => value === null) ? null : limits;
 };

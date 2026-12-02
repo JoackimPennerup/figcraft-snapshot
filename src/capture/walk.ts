@@ -68,6 +68,7 @@ import {
   isTurned,
   radiusOf,
   scaleModeOf,
+  sizeLimits,
   strokeFrom,
 } from "@/src/capture/style";
 import {
@@ -577,6 +578,7 @@ const placement = (
     blend: blendOf(style.mixBlendMode),
     radius: drawnRadius(style, rect, scale),
     effects: drawnEffects(style, scale),
+    limits: sizeLimits(style, scale),
     clip: clipsContent({
       overflowX: style.overflowX,
       overflowY: style.overflowY,

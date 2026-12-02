@@ -9,6 +9,7 @@ import {
   radiusOf,
   scaleModeOf,
   borderDash,
+  sizeLimits,
   strokeFrom,
   textAlignOf,
   transformText,
@@ -300,5 +301,79 @@ describe(blendOf, () => {
     // WHEN reading its blend mode
     // THEN it is NORMAL
     expect(blendOf("normal")).toBe("NORMAL");
+  });
+});
+
+describe(sizeLimits, () => {
+  const box = {
+    minWidth: "auto",
+    maxWidth: "none",
+    minHeight: "auto",
+    maxHeight: "none",
+    boxSizing: "border-box",
+    paddingTop: "0px",
+    paddingRight: "0px",
+    paddingBottom: "0px",
+    paddingLeft: "0px",
+    borderTopWidth: "0px",
+    borderRightWidth: "0px",
+    borderBottomWidth: "0px",
+    borderLeftWidth: "0px",
+  };
+
+  it("has no limits for an unlimited box", () => {
+    // GIVEN a box with the default min and max sizes
+    // WHEN reading its limits
+    // THEN there are none
+    expect(sizeLimits(box)).toBeNull();
+  });
+
+  it("reads pixel limits on the border box", () => {
+    // GIVEN a border-box container capped at 640px and at least 200px tall
+    const style = { ...box, maxWidth: "640px", minHeight: "200px" };
+
+    // WHEN reading its limits
+    // THEN those are its limits, the others unset
+    expect(sizeLimits(style)).toStrictEqual({
+      minW: null,
+      maxW: 640,
+      minH: 200,
+      maxH: null,
+    });
+  });
+
+  it("adds the padding and border to a content-box limit", () => {
+    // GIVEN a content-box at most 100px wide with 10px padding and a 1px border each side
+    const style = {
+      ...box,
+      boxSizing: "content-box",
+      maxWidth: "100px",
+      paddingLeft: "10px",
+      paddingRight: "10px",
+      borderLeftWidth: "1px",
+      borderRightWidth: "1px",
+    };
+
+    // WHEN reading its limits
+    // THEN the border box is at most 122px wide
+    expect(sizeLimits(style)?.maxW).toBe(122);
+  });
+
+  it("leaves out limits relative to the parent", () => {
+    // GIVEN percentage and calc() limits
+    const style = { ...box, maxWidth: "100%", minWidth: "calc(50% - 8px)" };
+
+    // WHEN reading its limits
+    // THEN there are none
+    expect(sizeLimits(style)).toBeNull();
+  });
+
+  it("draws limits at the element's scale", () => {
+    // GIVEN a 200px minimum width drawn at half size
+    const style = { ...box, minWidth: "200px" };
+
+    // WHEN reading its limits at that scale
+    // THEN the minimum is 100px
+    expect(sizeLimits(style, 0.5)?.minW).toBe(100);
   });
 });
