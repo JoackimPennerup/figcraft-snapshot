@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
 
+import { standaloneSvgElement } from "@/src/capture/images";
 import type { SnapNode } from "@/src/capture/model";
 import {
   svgMarkupNodes,
   svgSourceLooksLikeSvg,
+  trySpriteVectorNodes,
   trySvgVectorNodes,
 } from "@/src/capture/svg-vector";
 
@@ -309,6 +311,67 @@ describe(trySvgVectorNodes, () => {
     const vector = oneVector(nodes);
     expect(vector.w).toBeCloseTo(10);
     expect(vector.h).toBeCloseTo(10);
+  });
+});
+
+describe(trySpriteVectorNodes, () => {
+  it("turns an assembled Lucide-style symbol into an editable stroke", () => {
+    // GIVEN an assembled sprite with a 24-unit viewport and a currentColor stroke
+    const el = svg(`style="color: rgb(0, 128, 0)"><defs>
+      <symbol id="user" viewBox="0 0 24 24"
+        fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+      </symbol></defs><use href="#user" x="2" y="1" width="12" height="12"/>`);
+
+    // WHEN converting the assembled sprite
+    const node = oneVector(trySpriteVectorNodes(el, BOX));
+
+    // THEN the path is editable, positioned, and retains the scaled rounded stroke
+    expect(node).toMatchObject({
+      kind: "VECTOR",
+      fills: [],
+      x: 4,
+      y: 8.5,
+      w: 8,
+      stroke: {
+        color: { r: 0, g: 128 / 255, b: 0, a: 1 },
+        weight: 1,
+        cap: "ROUND",
+        join: "ROUND",
+      },
+    });
+  });
+
+  it("resolves an inherited stroke separately for each use of an inline sprite", async () => {
+    // GIVEN two instances with their own computed color and a shared nested shape
+    document.body.innerHTML = `<svg hidden><defs><path id="shape" d="M0 0L10 10"/>
+      <symbol id="icon" viewBox="0 0 10 10" fill="none" stroke="currentColor"><use href="#shape"/></symbol>
+      </defs></svg><svg id="picked"><use href="#icon" style="color:rgb(255, 0, 0)" width="10" height="10"/>
+      <use href="#icon" style="color:rgb(0, 0, 255)" x="10" width="10" height="10"/></svg>`;
+    const picked = document.querySelector("#picked");
+
+    // WHEN converting the assembled sprite
+    const standalone = picked && (await standaloneSvgElement(picked, BOX));
+    const nodes = standalone && trySpriteVectorNodes(standalone.element, BOX);
+
+    // THEN the instances have distinct editable strokes
+    expect(nodes?.map((node) => [node.x, node.stroke?.color])).toStrictEqual([
+      [0, { r: 1, g: 0, b: 0, a: 1 }],
+      [10, { r: 0, g: 0, b: 1, a: 1 }],
+    ]);
+  });
+
+  it("leaves unsupported sprite features to rasterization", () => {
+    // GIVEN a sprite symbol with text
+    const el = svg(
+      `><defs><symbol id="label"><text x="0" y="10">Label</text></symbol></defs><use href="#label"/></svg>`
+    );
+
+    // WHEN attempting vector capture
+    const nodes = trySpriteVectorNodes(el, BOX);
+
+    // THEN callers can fall back to rasterization
+    expect(nodes).toBeNull();
   });
 });
 

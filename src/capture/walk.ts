@@ -39,6 +39,7 @@ import {
   inlineSvgSource,
   maskedColorSource,
   naturalSize,
+  standaloneSvgElement,
   urlSource,
   videoSource,
 } from "@/src/capture/images";
@@ -79,6 +80,7 @@ import {
   svgMarkup,
   svgMarkupNodes,
   svgSourceLooksLikeSvg,
+  trySpriteVectorNodes,
   trySvgVectorNodes,
 } from "@/src/capture/svg-vector";
 import {
@@ -1399,11 +1401,26 @@ class Walker {
     const style = styleOf(el);
     const rect = el.getBoundingClientRect();
     const content = contentBox(style, rect);
-    const vectors = trySvgVectorNodes(el, content);
+    const direct = trySvgVectorNodes(el, content);
+
+    const standalone =
+      direct === null && el.querySelector("use") !== null
+        ? await standaloneSvgElement(el, rect)
+        : null;
+
+    const vectors =
+      direct ??
+      (standalone?.canVectorize === true
+        ? trySpriteVectorNodes(standalone.element, content)
+        : null);
+
     const fills: Paint[] = backgroundColorFill(style);
 
     if (vectors === null) {
-      const paint = await this.images.paint(inlineSvgSource(el), "FILL");
+      const paint = await this.images.paint(
+        inlineSvgSource(el, standalone?.element),
+        "FILL"
+      );
 
       if (paint) {
         fills.push(paint);

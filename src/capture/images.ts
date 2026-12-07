@@ -410,6 +410,13 @@ const SVG_PAINT = [
   "word-spacing",
   "text-anchor",
   "dominant-baseline",
+  "clip-path",
+  "mask",
+  "filter",
+  "marker-start",
+  "marker-mid",
+  "marker-end",
+  "vector-effect",
 ] as const;
 
 const SVG_SCALE = 2;
@@ -606,10 +613,14 @@ const addSvgDefinitions = async (svg: Element, clone: Element) => {
   if (defs.hasChildNodes()) {
     clone.prepend(defs);
   }
+
+  return ![...sources.values()].some(
+    (sprite) => sprite !== null && sprite.querySelector("style, link") !== null
+  );
 };
 
 /**
- * `svg` as a standalone document: each element with the paint and font the page's CSS gave it
+ * `svg` as a detached, standalone element: each element with the paint and font the page's CSS gave it
  * (an SVG drawn as an image gets none of it: `currentColor` would turn black, and `<text>` would
  * fall back to a 16px serif), the root without the
  * page's positioning and at its size on the page, and the symbols its `<use>`s point to. An SVG
@@ -617,9 +628,9 @@ const addSvgDefinitions = async (svg: Element, clone: Element) => {
  *
  * @param svg - An `<svg>` of the page.
  * @param box - Its size on the page.
- * @returns The markup, or `null` when it can't be copied.
+ * @returns The detached element and whether its external styles can be read, or `null`.
  */
-export const standaloneSvg = async (
+export const standaloneSvgElement = async (
   svg: Element,
   box: { readonly width: number; readonly height: number }
 ) => {
@@ -646,7 +657,7 @@ export const standaloneSvg = async (
     }
   }
 
-  await addSvgDefinitions(svg, clone);
+  const canVectorize = await addSvgDefinitions(svg, clone);
 
   for (const script of clone.querySelectorAll("script")) {
     script.remove();
@@ -657,35 +668,56 @@ export const standaloneSvg = async (
   clone.setAttribute("xmlns", SVG_NAMESPACE);
   clone.setAttribute("xmlns:xlink", XLINK_NAMESPACE);
 
-  return new XMLSerializer().serializeToString(clone);
+  return { element: clone, canVectorize };
+};
+
+/**
+ * Serializes a standalone copy of an SVG with the definitions its instances need.
+ *
+ * @param svg - An `<svg>` of the page.
+ * @param box - Its size on the page.
+ * @returns The standalone markup, or `null` when it can't be copied.
+ */
+export const standaloneSvg = async (
+  svg: Element,
+  box: { readonly width: number; readonly height: number }
+) => {
+  const clone = await standaloneSvgElement(svg, box);
+
+  return clone && new XMLSerializer().serializeToString(clone.element);
 };
 
 /**
  * An inline `<svg>` rasterised as the page draws it, at its size on the page.
  *
  * @param svg - An `<svg>` of the page.
+ * @param standalone - A detached copy already prepared for the same SVG, if available.
  * @returns A source for its PNG bytes, `null` when it has no size.
  */
-export const inlineSvgSource = (svg: Element) => async () => {
-  const box = svg.getBoundingClientRect();
-  const markup = await standaloneSvg(svg, box);
+export const inlineSvgSource =
+  (svg: Element, standalone?: Element | null) => async () => {
+    const box = svg.getBoundingClientRect();
 
-  if (markup === null || box.width <= 0 || box.height <= 0) {
-    return null;
-  }
+    const markup = standalone
+      ? new XMLSerializer().serializeToString(standalone)
+      : await standaloneSvg(svg, box);
 
-  const image = await loadImage(
-    `data:image/svg+xml;base64,${utf8Base64(markup)}`
-  );
+    if (markup === null || box.width <= 0 || box.height <= 0) {
+      return null;
+    }
 
-  return canvasPng((canvas) => {
-    canvas.width = Math.ceil(box.width * SVG_SCALE);
-    canvas.height = Math.ceil(box.height * SVG_SCALE);
-    canvas
-      .getContext("2d")
-      ?.drawImage(image, 0, 0, canvas.width, canvas.height);
-  });
-};
+    const image = await loadImage(
+      `data:image/svg+xml;base64,${utf8Base64(markup)}`
+    );
+
+    return canvasPng((canvas) => {
+      canvas.width = Math.ceil(box.width * SVG_SCALE);
+      canvas.height = Math.ceil(box.height * SVG_SCALE);
+      canvas
+        .getContext("2d")
+        ?.drawImage(image, 0, 0, canvas.width, canvas.height);
+    });
+  };
 
 /** The images a capture's paints use, once each, keyed by their SHA-1. */
 export class ImageStore {
