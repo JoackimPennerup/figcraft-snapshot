@@ -1,7 +1,13 @@
-import { describe, expect, it } from "@effect/vitest";
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from "@effect/vitest";
 
 import type { FrameStyle } from "@/src/capture/walk";
-import { clippedAway, clipsContent, frameFit } from "@/src/capture/walk";
+import {
+  captureElement,
+  clippedAway,
+  clipsContent,
+  frameFit,
+} from "@/src/capture/walk";
 
 // A 100×100 box with `overflow-x` and `overflow-y`, whose content reaches `scroll`.
 const clipBox = (
@@ -15,6 +21,50 @@ const clipBox = (
   scrollHeight: scroll?.h ?? 100,
   clientWidth: 100,
   clientHeight: 100,
+});
+
+describe(captureElement, () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("keeps an image-backed pseudo-element that has no other paint", async () => {
+    // GIVEN a positioned host with an absolutely positioned ::after icon
+    const host = document.createElement("div");
+    host.style.position = "relative";
+    document.body.replaceChildren(host);
+    // Happy DOM does not perform layout.
+    // oxlint-disable-next-line landmines-testing/no-test-doubles
+    vi.spyOn(host, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, 40, 30)
+    );
+    const icon = document.createElement("span").style;
+    icon.cssText = `content: ""; display: block; position: absolute; right: 2px; top: 3px;
+      width: 10px; height: 8px; background-size: 10px 8px; background-repeat: no-repeat;
+      background-image: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aOzUAAAAASUVORK5CYII=");`;
+    const computed = window.getComputedStyle.bind(window);
+    // Happy DOM does not compute pseudo-element styles.
+    // oxlint-disable-next-line landmines-testing/no-test-doubles
+    vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) =>
+      el === host && pseudo === "::after" ? icon : computed(el, pseudo)
+    );
+
+    // WHEN capturing the host
+    const result = await captureElement(host);
+
+    // THEN the image paint belongs to the generated box, not the host
+    expect(result.root.children).toContainEqual(
+      expect.objectContaining({
+        name: "::after",
+        x: 28,
+        y: 3,
+        w: 10,
+        h: 8,
+        fills: [expect.objectContaining({ type: "IMAGE" })],
+      })
+    );
+    expect([...result.images.values()]).toHaveLength(1);
+  });
 });
 
 describe(clipsContent, () => {

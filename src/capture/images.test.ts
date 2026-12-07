@@ -121,13 +121,17 @@ describe(isRasterImage, () => {
 });
 
 describe(standaloneSvg, () => {
-  it("keeps the font the page's CSS gave its text", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps the font the page's CSS gave its text", async () => {
     // GIVEN an inline svg whose text takes its font from the page
     document.body.innerHTML = `<div style="font: italic 600 14px Helvetica, sans-serif"><svg><text x="0" y="10">Sign in</text></svg></div>`;
     const svg = document.querySelector("svg");
 
     // WHEN copying it as a standalone document
-    const markup = svg && standaloneSvg(svg, { width: 60, height: 20 });
+    const markup = svg && (await standaloneSvg(svg, { width: 60, height: 20 }));
 
     // THEN its text carries the family, size, weight and style
     const text = new DOMParser()
@@ -138,5 +142,75 @@ describe(standaloneSvg, () => {
     expect(text?.getAttribute("style")).toContain("font-weight:600");
     expect(text?.getAttribute("style")).toContain("font-style:italic");
     expect(text?.getAttribute("style")).toContain("font-family:Helvetica");
+  });
+
+  it("copies shared sprite symbols and their nested references once", async () => {
+    // GIVEN a repeated icon whose symbol, path and gradient live in a separate SVG
+    document.body.innerHTML = `<svg hidden><defs>
+      <linearGradient id="paint"><stop stop-color="red"/></linearGradient>
+      <path id="shape" d="M0 0H10V10Z" fill="url(#paint)"/>
+      <symbol id="icon" viewBox="0 0 10 10"><use href="#shape"/></symbol>
+      </defs></svg><svg id="pick"><use href="#icon"/><use href="#icon"/></svg>`;
+    const [, svg] = document.querySelectorAll("svg");
+
+    // WHEN serializing the selected SVG on its own
+    const markup = svg && (await standaloneSvg(svg, { width: 20, height: 20 }));
+    const doc = new DOMParser().parseFromString(markup ?? "", "image/svg+xml");
+    const symbol = doc.querySelector("symbol");
+    const path = doc.querySelector("path");
+    const paint = doc.querySelector("stop")?.parentElement;
+
+    // THEN both instances point to one symbol, whose geometry and gradient also resolve
+    expect(doc.querySelectorAll("symbol")).toHaveLength(1);
+    expect(symbol?.getAttribute("viewBox")).toBe("0 0 10 10");
+    expect(
+      [...doc.querySelectorAll("svg > use")].map((use) =>
+        use.getAttribute("href")
+      )
+    ).toStrictEqual([`#${symbol?.id}`, `#${symbol?.id}`]);
+    expect(symbol?.querySelector("use")?.getAttribute("href")).toBe(
+      `#${path?.id}`
+    );
+    expect(path?.getAttribute("fill")).toBe(`url(#${paint?.id})`);
+  });
+
+  it("fetches a same-origin external sprite once and rewrites its instance links", async () => {
+    // GIVEN two references to one external sprite and one to a different origin
+    document.body.innerHTML = `<svg xmlns:xlink="http://www.w3.org/1999/xlink">
+      <use href="/icons.svg#icon"/><use xlink:href="/icons.svg#icon"/>
+      <use href="https://elsewhere.example/icons.svg#icon"/></svg>`;
+    const svg = document.querySelector("svg");
+
+    const fetchSprite = vi.fn<typeof fetch>(
+      async () =>
+        await Promise.resolve(
+          new Response(
+            `<svg xmlns="http://www.w3.org/2000/svg"><symbol id="icon" viewBox="0 0 2 2"><path d="M0 0H2V2Z"/></symbol></svg>`
+          )
+        )
+    );
+
+    vi.stubGlobal("fetch", fetchSprite);
+
+    // WHEN serializing the selected SVG
+    const markup = svg && (await standaloneSvg(svg, { width: 20, height: 20 }));
+    const doc = new DOMParser().parseFromString(markup ?? "", "image/svg+xml");
+    const symbol = doc.querySelector("symbol");
+
+    // THEN the same-origin instances reference the embedded symbol, without fetching cross-origin
+    expect(fetchSprite).toHaveBeenCalledExactlyOnceWith(
+      new URL("/icons.svg", document.URL).href,
+      expect.objectContaining({ mode: "same-origin" })
+    );
+    expect(symbol?.querySelector("path")).not.toBeNull();
+    expect(
+      [...doc.querySelectorAll("svg > use")].map((use) =>
+        use.getAttribute("href")
+      )
+    ).toStrictEqual([
+      `#${symbol?.id}`,
+      `#${symbol?.id}`,
+      "https://elsewhere.example/icons.svg#icon",
+    ]);
   });
 });
