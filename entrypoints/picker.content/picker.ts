@@ -1,6 +1,7 @@
 import type { ContentScriptContext } from "wxt/utils/content-script-context";
 import { createShadowRootUi } from "wxt/utils/content-script-ui/shadow-root";
 
+import type { CanvasApp } from "@/src/canvas/apps";
 import { startFigWrite, writeFigToClipboard } from "@/src/clipboard/write";
 import type { FigWrite } from "@/src/clipboard/write";
 import { DEBUG, debugRestart, debugStep } from "@/src/debug/debug";
@@ -39,6 +40,11 @@ export interface Picked {
   readonly remote?: string;
   /** The whole site was asked for (⌘⇧↵), from the page `element` is the root of. */
   readonly site?: true;
+  /**
+   * The whole canvas of a design app was asked for: on Figma, all of its current page (`element`
+   * is the page's root, unread: Figma copies it); on Paper, every frame beside `element`.
+   */
+  readonly canvas?: CanvasApp;
   /** Take the overlay down. */
   readonly close: () => void;
   /** Show `message` in the bar while the capture runs. */
@@ -79,6 +85,8 @@ export interface PickerOptions {
   readonly pickInFrame?: (
     frame: HTMLIFrameElement
   ) => Promise<FramePickOutcome>;
+  /** The design app the page is, whose whole canvas the bar offers to copy first. */
+  readonly canvas?: CanvasApp;
 }
 
 /** The pick, `"up"` when a nested picker was left by its top, or `undefined` when cancelled. */
@@ -86,9 +94,17 @@ export type PickerResult = Picked | "up" | undefined;
 
 const NOTICE_MS = 3200;
 
-const pickLabel = (remote: string | undefined, site: true | undefined) => {
+const pickLabel = (
+  remote: string | undefined,
+  site: true | undefined,
+  canvas: CanvasApp | undefined
+) => {
   if (site) {
     return "picked the whole site";
+  }
+
+  if (canvas !== undefined) {
+    return `picked the whole ${canvas} canvas`;
   }
 
   return remote === undefined
@@ -126,6 +142,26 @@ const hintNodes = () => [
   " to cancel",
 ];
 
+const canvasOfferNodes = (app: CanvasApp) => [
+  "Copy the whole canvas? · ",
+  boldKey("Enter"),
+  app === "figma"
+    ? " copies every layer on this page · "
+    : ", then hover a frame: copies it and every frame beside it · ",
+  boldKey("Esc"),
+  " to pick something instead",
+];
+
+const canvasHoverNodes = () => [
+  "Hover a frame on the canvas (",
+  boldKey("↑"),
+  " to its edge) · ",
+  boldKey("Enter"),
+  " or click copies it and every frame beside it · ",
+  boldKey("Esc"),
+  " to cancel",
+];
+
 /**
  * Open the picker over the page: hover highlights an element, the arrow keys move to its parent,
  * child and siblings, Enter or a click picks it and Esc cancels. Resolves with the picked element,
@@ -141,20 +177,29 @@ const hintNodes = () => [
  * the picker starts on the page's first element, as for a same-site iframe, so the keys work
  * before the pointer moves.
  *
+ * On a design app (`canvas`) the bar first offers its whole canvas: Enter takes it (on Paper, after
+ * hovering one of its frames), Esc goes back to picking as anywhere else.
+ *
  * @param ctx - The content script's context, which owns the overlay.
  * @param options - Whether the picker is nested, and how to pick inside other sites' iframes.
  * @returns What was picked, `"up"` when a nested picker was left by its top, or `undefined`.
  */
 export const openPicker = async (
   ctx: ContentScriptContext,
-  { nested = false, pickInFrame }: PickerOptions = {}
+  { nested = false, pickInFrame, canvas }: PickerOptions = {}
 ) => {
   const box = div("box");
   const label = div("label");
   const bar = div("bar");
   box.hidden = true;
   label.hidden = true;
-  bar.append(...hintNodes());
+  let offeringCanvas = canvas !== undefined && !nested;
+  let pickingCanvas = false;
+  bar.append(
+    ...(offeringCanvas && canvas !== undefined
+      ? canvasOfferNodes(canvas)
+      : hintNodes())
+  );
   bar.hidden = nested;
 
   const ui = await createShadowRootUi(ctx, {
@@ -234,12 +279,16 @@ export const openPicker = async (
 
   const pick = (
     element: Element,
-    { remote, site }: Pick<Picked, "remote" | "site"> = {}
+    {
+      remote,
+      site,
+      canvas: whole,
+    }: Pick<Picked, "remote" | "site" | "canvas"> = {}
   ) => {
     if (DEBUG) {
       debugRestart();
       debugStep(
-        pickLabel(remote, site),
+        pickLabel(remote, site, whole),
         describeElement(element, pageRect(element))
       );
     }
@@ -252,7 +301,9 @@ export const openPicker = async (
     const picked: Picked = {
       element,
       write:
-        remote === undefined && !nested ? startFigWrite() : writeFigToClipboard,
+        remote === undefined && !nested && whole !== "figma"
+          ? startFigWrite()
+          : writeFigToClipboard,
       close: () => {
         ui.remove();
       },
@@ -310,7 +361,27 @@ export const openPicker = async (
       ...picked,
       ...(remote !== undefined && { remote }),
       ...(site && { site }),
+      ...(whole !== undefined && { canvas: whole }),
     });
+  };
+
+  const choose = (el: Element) => {
+    pick(el, pickingCanvas ? { canvas: "paper" } : {});
+  };
+
+  const answerCanvasOffer = (event: KeyboardEvent) => {
+    offeringCanvas = false;
+
+    if (event.key === "Escape") {
+      bar.replaceChildren(...hintNodes());
+    } else if (canvas === "figma") {
+      pick(document.documentElement, { canvas });
+    } else if (target) {
+      pick(target, { canvas: "paper" });
+    } else {
+      pickingCanvas = true;
+      bar.replaceChildren(...canvasHoverNodes());
+    }
   };
 
   const options = { capture: true, signal: listening.signal } as const;
@@ -392,7 +463,11 @@ export const openPicker = async (
     event.preventDefault();
     event.stopImmediatePropagation();
 
-    if (event.key === "Escape") {
+    const plain = !event.metaKey && !event.ctrlKey && !event.shiftKey;
+
+    if (offeringCanvas && plain && !step) {
+      answerCanvasOffer(event);
+    } else if (event.key === "Escape") {
       cancel();
     } else if (isWholeSiteShortcut(event, apple)) {
       if (!nested) {
@@ -401,7 +476,7 @@ export const openPicker = async (
     } else if (isWholePageShortcut(event, apple)) {
       pick(document.documentElement);
     } else if (target && event.key === "Enter") {
-      pick(target);
+      choose(target);
     } else if (target && step) {
       move(target, step);
     }
@@ -459,7 +534,7 @@ export const openPicker = async (
         event.stopImmediatePropagation();
 
         if (target && !delegatingToFrame) {
-          pick(target);
+          choose(target);
         }
       },
       options

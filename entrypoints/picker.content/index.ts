@@ -3,13 +3,27 @@ import type { ContentScriptContext } from "wxt/utils/content-script-context";
 import { mountDebugPanel } from "@/entrypoints/picker.content/debug-panel";
 import { openPicker } from "@/entrypoints/picker.content/picker";
 import type { Picked } from "@/entrypoints/picker.content/picker";
+import { canvasAppAt } from "@/src/canvas/apps";
+import { isFigmaCopy } from "@/src/canvas/figma";
+import { canvasFrames, canvasPlaces } from "@/src/canvas/frames";
+import type { CanvasMessage } from "@/src/canvas/protocol";
 import { isIframe } from "@/src/capture/dom";
 import { revealPage } from "@/src/capture/reveal";
-import { OTHER_SITE_FRAME, layerName } from "@/src/capture/walk";
+import {
+  OTHER_SITE_FRAME,
+  captureElement,
+  layerName,
+} from "@/src/capture/walk";
+import type { Capture } from "@/src/capture/walk";
 import type { FigWrite } from "@/src/clipboard/write";
 import { DEBUG, debugError, debugStep, debugWarn } from "@/src/debug/debug";
 import { formatBytes } from "@/src/debug/log";
-import { buildFig, buildFigFromPage, buildFigFromPages } from "@/src/fig/build";
+import {
+  buildFig,
+  buildFigFromLayers,
+  buildFigFromPage,
+  buildFigFromPages,
+} from "@/src/fig/build";
 import { isReason } from "@/src/frames/protocol";
 import {
   canReadFrames,
@@ -21,10 +35,12 @@ import {
 import {
   ALLOWED_MESSAGE,
   OTHER_SITES_OFFER,
+  canvasCopiedMessage,
   REVEALING_MESSAGE,
   copiedMessage,
   crawlingMessage,
   failedMessage,
+  figmaCopiedMessage,
   pressToCopyMessage,
   siteCopiedMessage,
 } from "@/src/picker/messages";
@@ -179,8 +195,84 @@ const copySite = async ({ notify, status, waitForEnter, write }: Picked) => {
   }
 };
 
+const copyFigmaPage = async ({ notify }: Picked) => {
+  const ask: CanvasMessage = { type: "copy-figma-page" };
+
+  const answer: unknown = await browser.runtime
+    .sendMessage(ask)
+    .catch(() => "no-api");
+
+  const copied = isFigmaCopy(answer) ? answer : "no-api";
+
+  debugStep("Figma's copy", copied);
+  notify(figmaCopiedMessage(copied, navigator.userAgent));
+};
+
+const captureEach = async (frames: readonly Element[]) => {
+  const readFrame = await frameReader();
+  const captures: Capture[] = [];
+
+  for (const frame of frames) {
+    // oxlint-disable-next-line no-await-in-loop -- one frame at a time: a capture restyles what it walks
+    captures.push(await captureElement(frame, readFrame));
+  }
+
+  return captures;
+};
+
+const copyCanvasFrames = async ({ element, notify, write }: Picked) => {
+  const frames = canvasFrames(element);
+  const boxes = frames.map((frame) => frame.getBoundingClientRect());
+
+  const fig = captureEach(frames).then(async (captures) => {
+    const places = canvasPlaces(
+      boxes,
+      captures.map(({ root }) => root.w)
+    );
+
+    const built = await buildFigFromLayers(
+      captures.map((capture, i) => ({
+        name: frames[i] === undefined ? "Frame" : layerName(frames[i]),
+        capture,
+        x: places[i]?.x ?? 0,
+        y: places[i]?.y ?? 0,
+      })),
+      [],
+      layerName(document.documentElement)
+    );
+
+    debugBuilt(built);
+
+    return built;
+  });
+
+  try {
+    const [{ warnings }] = await Promise.all([
+      fig,
+      write(fig.then(({ bytes }) => bytes)),
+    ]);
+
+    notify(canvasCopiedMessage(frames.length, warnings, navigator.userAgent));
+  } catch (error) {
+    debugError("canvas copy failed", error);
+    notify(failedMessage(error));
+  }
+};
+
 const capture = async (picked: Picked) => {
   const { element, notify, status, offer, write } = picked;
+
+  if (picked.canvas === "figma") {
+    await copyFigmaPage(picked);
+
+    return;
+  }
+
+  if (picked.canvas === "paper") {
+    await copyCanvasFrames(picked);
+
+    return;
+  }
 
   if (picked.site) {
     await copySite(picked);
@@ -227,10 +319,12 @@ const pickAndCapture = async (ctx: ContentScriptContext, scope: Scope) => {
   scope[OPEN] = true;
   const panel = DEBUG ? await mountDebugPanel(ctx) : undefined;
 
-  const picked = await openPicker(
-    ctx,
-    (await canReadFrames()) ? { pickInFrame } : {}
-  );
+  const canvas = canvasAppAt(new URL(location.href));
+
+  const picked = await openPicker(ctx, {
+    ...((await canReadFrames()) && { pickInFrame }),
+    ...(canvas !== null && { canvas }),
+  });
 
   scope[OPEN] = false;
   panel?.live();
@@ -259,6 +353,10 @@ const pickAndCapture = async (ctx: ContentScriptContext, scope: Scope) => {
  * on a stage over it, captured, and laid side by side in one `.fig`. Esc stops it and keeps what
  * it has. The clipboard write starts on the keypress like any copy; if the clipboard refuses it
  * by the time the crawl ends, Enter copies it then.
+ *
+ * On Figma and Paper the bar first offers the whole canvas. Figma draws it with WebGL, so there is
+ * nothing to read: the background runs Figma's own copy of the page, whose clipboard FigCraft
+ * pastes. Paper draws HTML: every frame beside the one hovered is captured and placed as it sits.
  */
 export default defineContentScript({
   registration: "runtime",

@@ -1,5 +1,7 @@
 import { Effect } from "effect";
 
+import { copyFigmaPage, isFigmaCopy } from "@/src/canvas/figma";
+import { isCanvasMessage } from "@/src/canvas/protocol";
 import { ALL_SITES, isFrameMessage } from "@/src/frames/protocol";
 import type { FrameMessage } from "@/src/frames/protocol";
 
@@ -111,6 +113,22 @@ const onFrameMessage = async (
   }
 };
 
+const copyFigma = async (sender: Browser.runtime.MessageSender) => {
+  const tabId = sender.tab?.id;
+
+  if (tabId === undefined) {
+    return "no-api";
+  }
+
+  const [ran] = await browser.scripting.executeScript({
+    target: { tabId, frameIds: [sender.frameId ?? 0] },
+    world: "MAIN",
+    func: copyFigmaPage,
+  });
+
+  return isFigmaCopy(ran?.result) ? ran.result : "no-api";
+};
+
 /**
  * Injects the picker on the toolbar click or the shortcut; scripting fails on pages extensions
  * can't touch (chrome://, the web store), which is logged: nothing to pick there. Once the user
@@ -121,6 +139,9 @@ const onFrameMessage = async (
  * whose script takes only its ids (it answers nothing back, so a closed port isn't an error).
  * Only the top page's `read-frames` injects into frames added since: frames reading their own
  * iframes would inject over and over.
+ *
+ * On Figma, runs Figma's own copy of the page in the page's main world, where its `figma` global
+ * is, for the picker that asks.
  */
 export default defineBackground(() => {
   browser.action.onClicked.addListener((tab) => {
@@ -133,6 +154,17 @@ export default defineBackground(() => {
   });
   // WARNING: return true, or Chrome closes the channel before `sendResponse` answers.
   browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    if (isCanvasMessage(message)) {
+      copyFigma(sender)
+        .then(sendResponse)
+        .catch(() => {
+          sendResponse("no-api");
+        });
+
+      // oxlint-disable-next-line typescript/strict-void-return
+      return true;
+    }
+
     if (!isFrameMessage(message)) {
       // oxlint-disable-next-line typescript/strict-void-return
       return false;
