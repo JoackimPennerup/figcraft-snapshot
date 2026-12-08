@@ -240,6 +240,14 @@ Built with [WXT](https://wxt.dev), TypeScript and [Effect](https://effect.websit
 
 New contributors and AI agents: start with [CONTRIBUTING.md](CONTRIBUTING.md), then [AGENTS.md](AGENTS.md). Questions go to [Discussions](https://github.com/joaosantos99/figcraft-snapshot/discussions), security issues to the [security policy](SECURITY.md).
 
+## Contributors
+
+Thanks to everyone who has made FigCraft Snapshot better.
+
+<a href="https://github.com/joaosantos99/figcraft-snapshot/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=joaosantos99/figcraft-snapshot" alt="Contributors">
+</a>
+
 ## Credits
 
 - [FigCraft](https://github.com/storytold/figcraft) by the [ArtCraft](https://getartcraft.com/) team, the open-source design tool this pastes into. Its source is the reference for the `.fig` format written here.
