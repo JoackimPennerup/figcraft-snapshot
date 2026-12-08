@@ -14,6 +14,7 @@
   <a href="https://github.com/joaosantos99/figcraft-snapshot/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/joaosantos99/figcraft-snapshot/ci.yml?branch=main&style=flat-square&label=CI"></a>
   <a href="https://github.com/joaosantos99/figcraft-snapshot/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/joaosantos99/figcraft-snapshot?style=flat-square"></a>
   <a href="https://chromewebstore.google.com/detail/figcraft-snapshot/ceccdbmgbhehpcnkmnkgaccibcdefhei"><img alt="Chrome Web Store version" src="https://img.shields.io/chrome-web-store/v/ceccdbmgbhehpcnkmnkgaccibcdefhei?style=flat-square&logo=googlechrome&logoColor=white&label=Chrome%20Web%20Store"></a>
+  <a href="https://addons.mozilla.org/en-US/firefox/addon/figcraft-snapshot/"><img alt="Firefox Add-ons version" src="https://img.shields.io/amo/v/figcraft-snapshot?style=flat-square&logo=firefox&logoColor=white&label=Firefox%20Add-ons"></a>
   <img alt="Manifest V3" src="https://img.shields.io/badge/manifest-V3-0EA5C6?style=flat-square">
   <img alt="TypeScript and Effect" src="https://img.shields.io/badge/TypeScript-Effect-3178c6?style=flat-square&logo=typescript&logoColor=white">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-3a3a3a?style=flat-square"></a>
@@ -31,6 +32,7 @@
 
 <p align="center">
   <a href="https://chromewebstore.google.com/detail/figcraft-snapshot/ceccdbmgbhehpcnkmnkgaccibcdefhei"><img alt="Add to Chrome from the Chrome Web Store" src="https://img.shields.io/badge/Add%20to%20Chrome-Chrome%20Web%20Store-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white" height="40"></a>
+  <a href="https://addons.mozilla.org/en-US/firefox/addon/figcraft-snapshot/"><img alt="Add to Firefox from Firefox Add-ons" src="https://img.shields.io/badge/Add%20to%20Firefox-Firefox%20Add--ons-FF7139?style=for-the-badge&logo=firefox&logoColor=white" height="40"></a>
 </p>
 
 <br>
@@ -117,11 +119,16 @@ Install it from the [Chrome Web Store](https://chromewebstore.google.com/detail/
 
 **Firefox**
 
-FigCraft Snapshot isn't on Firefox Add-ons yet. Every [release](https://github.com/joaosantos99/figcraft-snapshot/releases/latest) has a Firefox zip:
+Install it from [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/figcraft-snapshot/). Store installs update on their own.
 
-1. Download `figcraft-snapshot-<version>-firefox.zip` from the latest release.
+<details>
+<summary>Or load a release by hand</summary>
+
+1. Download `figcraft-snapshot-<version>-firefox.zip` from the [latest release](https://github.com/joaosantos99/figcraft-snapshot/releases/latest).
 2. Open `about:debugging#/runtime/this-firefox` and click **Load Temporary Add-on…**.
 3. Choose the zip. Firefox removes temporary add-ons when it restarts. Or build it yourself: see [Development](#development).
+
+</details>
 
 **Safari**
 
