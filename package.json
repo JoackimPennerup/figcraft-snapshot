@@ -19,6 +19,8 @@
     "safari": "bun run build:safari && xcrun safari-web-extension-converter .output/safari-mv3 --project-location safari --app-name \"FigCraft Snapshot\" --bundle-identifier io.github.joaosantos99.FigCraft-Snapshot --macos-only --no-open",
     "zip": "wxt zip",
     "zip:firefox": "wxt zip -b firefox",
+    "agent:build": "bun build --compile tools/agent/main.ts --outfile .output/agent/figcraft-snapshot-agent",
+    "agent:install": "bun run agent:build && .output/agent/figcraft-snapshot-agent install",
     "compile": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -29,7 +31,9 @@
     "prepare": "lefthook install"
   },
   "dependencies": {
-    "effect": "^4.1.7"
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "effect": "^4.1.7",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
