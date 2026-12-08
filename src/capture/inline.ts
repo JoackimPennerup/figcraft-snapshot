@@ -607,6 +607,61 @@ const linked = (base: CharacterStyle, link: string | null) =>
   link === null ? base : ({ ...base, link } satisfies CharacterStyle);
 
 /**
+ * The line height a run's lines are drawn at: the tallest of its element's and its pieces', as a
+ * line box grows to the tallest inline box on it. A badge sets `font-size: 0; line-height: 0` on
+ * its box and the real ones on the text inside. An element whose line height is `normal` keeps it.
+ *
+ * @param own - The element's computed `line-height`.
+ * @param pieces - The computed `line-height` of each piece of its text.
+ * @returns The computed `line-height` to draw the run at.
+ */
+export const drawnLineHeight = (own: string, pieces: readonly string[]) => {
+  const ownPx = Number.parseFloat(own);
+
+  if (!Number.isFinite(ownPx)) {
+    return own;
+  }
+
+  const tallest = Math.max(
+    ownPx,
+    ...pieces.flatMap((piece) => {
+      const value = Number.parseFloat(piece);
+
+      return Number.isFinite(value) ? [value] : [];
+    })
+  );
+
+  return tallest === ownPx ? own : `${tallest}px`;
+};
+
+/**
+ * The line boxes around a run's glyphs. The browser measures inline text by its glyphs (an inline
+ * element's box, a range's rectangles) and centres each line's glyphs in its line height, where
+ * FigCraft sizes a text layer to its lines from the top: a layer the glyphs' height would grow
+ * down and draw its text lower than the page did.
+ *
+ * @param glyphs - Where the glyphs reach, top and height.
+ * @param lineHeight - The computed `line-height` the lines are drawn at.
+ * @param lines - How many lines the run has.
+ * @returns The top and height of its lines; the glyphs' when the line height is `normal`.
+ */
+export const aroundGlyphs = (
+  glyphs: { readonly y: number; readonly h: number },
+  lineHeight: string,
+  lines: number
+) => {
+  const line = Number.parseFloat(lineHeight);
+
+  if (!Number.isFinite(line) || line <= 0) {
+    return { y: glyphs.y, h: glyphs.h };
+  }
+
+  const h = line * lines;
+
+  return { y: glyphs.y - (h - glyphs.h) / 2, h };
+};
+
+/**
  * `items` as one run of text in the element at `rect` with computed `style`: its characters, line
  * breaks and styled stretches, placed where the browser drew them, at the box its lines take.
  * With `ownsElement` (the element holds only this text), the run also takes the content box's
@@ -693,18 +748,33 @@ export const inlineRun = (
   const top = px(style.borderTopWidth) + px(style.paddingTop);
   const bottom = px(style.borderBottomWidth) + px(style.paddingBottom);
 
+  const lineHeight = drawnLineHeight(
+    style.lineHeight,
+    items.flatMap((item) => (isPiece(item) ? [item.style.lineHeight] : []))
+  );
+
+  const vertical =
+    ownsElement && style.display !== "inline"
+      ? { y: top, h: rect.height - top - bottom }
+      : aroundGlyphs(
+          { y: box.top - rect.top, h: box.height },
+          lineHeight,
+          text.chars.split("\n").length
+        );
+
   return {
     chars: text.chars,
     box: {
       x: box.left - rect.left,
-      y: ownsElement ? top : box.top - rect.top,
+      y: vertical.y,
       w: box.width,
-      h: ownsElement ? rect.height - top - bottom : box.height,
+      h: vertical.h,
     },
     wraps: false,
     characterStyleIds: runs.ids,
     characterStyles: runs.styles,
     ...(shared !== null && { link: shared }),
+    ...(lineHeight !== style.lineHeight && { lineHeight }),
   } satisfies TextRun;
 };
 
@@ -768,12 +838,15 @@ const unionOf = (boxes: readonly Edges[]) => ({
  * @param run - The run, its lines ending in line breaks.
  * @param lines - The box around each line the browser drew it on, in page coordinates.
  * @param rect - The element's border box, which the run's box is relative to.
+ * @param lineHeight - The computed `line-height` its lines are drawn at, which the parts' boxes
+ *   are grown to around the glyphs.
  * @returns The run, or its first line and the rest.
  */
 export const splitIndentedRun = (
   run: TextRun,
   lines: readonly Edges[],
-  rect: Pick<DOMRect, "left" | "top">
+  rect: Pick<DOMRect, "left" | "top">,
+  lineHeight = "normal"
 ) => {
   const [first, ...rest] = lines;
   const breakAt = run.chars.indexOf("\n");
@@ -788,11 +861,14 @@ export const splitIndentedRun = (
     return [run];
   }
 
-  const placed = (box: Edges) => ({
+  const placed = (box: Edges, count: number) => ({
     x: box.left - rect.left,
-    y: box.top - rect.top,
     w: box.right - box.left,
-    h: box.bottom - box.top,
+    ...aroundGlyphs(
+      { y: box.top - rect.top, h: box.bottom - box.top },
+      lineHeight,
+      count
+    ),
   });
 
   const ids = (start: number, end?: number) =>
@@ -804,13 +880,13 @@ export const splitIndentedRun = (
     {
       ...run,
       chars: run.chars.slice(0, breakAt),
-      box: placed(first),
+      box: placed(first, 1),
       characterStyleIds: ids(0, breakAt),
     },
     {
       ...run,
       chars: run.chars.slice(breakAt + 1),
-      box: placed(unionOf(rest)),
+      box: placed(unionOf(rest), rest.length),
       characterStyleIds: ids(breakAt + 1),
     },
   ] satisfies TextRun[];
@@ -843,6 +919,11 @@ export const inlineRuns = (
   const align = textAlignOf(style.textAlign);
 
   return align === "LEFT" || align === "JUSTIFIED"
-    ? splitIndentedRun(run, lineBoxes(items), rect)
+    ? splitIndentedRun(
+        run,
+        lineBoxes(items),
+        rect,
+        run.lineHeight ?? style.lineHeight
+      )
     : [run];
 };

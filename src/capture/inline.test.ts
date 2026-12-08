@@ -2,8 +2,10 @@
 import { describe, expect, it } from "@effect/vitest";
 
 import {
+  aroundGlyphs,
   clippedToNothing,
   composeText,
+  drawnLineHeight,
   inlineItems,
   lineNumberer,
   showsNothing,
@@ -372,5 +374,103 @@ describe(splitIndentedRun, () => {
 
     // THEN it stays one run
     expect(runs).toStrictEqual([run]);
+  });
+});
+
+describe("splitIndentedRun with a line height", () => {
+  it("grows each part from its glyphs to its line boxes", () => {
+    // GIVEN a run drawn at 25px lines whose glyphs are 19px tall, the first after a badge
+    const run: TextRun = {
+      chars: "sync when\ninstead of",
+      box: { x: 0, y: 0, w: 540, h: 44 },
+      wraps: false,
+      characterStyleIds: [],
+      characterStyles: [],
+    };
+
+    const lines = [
+      { left: 220, top: 13, right: 400, bottom: 32 },
+      { left: 100, top: 38, right: 300, bottom: 57 },
+    ];
+
+    // WHEN splitting it in an element at (100, 10)
+    const runs = splitIndentedRun(run, lines, { left: 100, top: 10 }, "25px");
+
+    // THEN each part spans its lines, the glyphs centred in them
+    expect(runs.map(({ box }) => box)).toStrictEqual([
+      { x: 120, y: 0, w: 180, h: 25 },
+      { x: 0, y: 25, w: 200, h: 25 },
+    ]);
+  });
+});
+
+describe(drawnLineHeight, () => {
+  it("takes the line height of text taller than its zero-height box", () => {
+    // GIVEN a badge box at line-height 0 holding text at 12px lines
+    const own = "0px";
+
+    // WHEN finding the line height its text is drawn at
+    const drawn = drawnLineHeight(own, ["12px"]);
+
+    // THEN it is the text's
+    expect(drawn).toBe("12px");
+  });
+
+  it("keeps the element's own when its pieces' are shorter", () => {
+    // GIVEN a list item at 25.2px lines holding a link at 23.2px lines
+    const own = "25.2px";
+
+    // WHEN finding the line height its text is drawn at
+    const drawn = drawnLineHeight(own, ["25.2px", "23.2px"]);
+
+    // THEN it is the item's own
+    expect(drawn).toBe("25.2px");
+  });
+
+  it("keeps a normal line height, which has no length to compare", () => {
+    // GIVEN an element at line-height normal holding text at 30px lines
+    const own = "normal";
+
+    // WHEN finding the line height its text is drawn at
+    const drawn = drawnLineHeight(own, ["30px"]);
+
+    // THEN it stays normal
+    expect(drawn).toBe("normal");
+  });
+});
+
+describe(aroundGlyphs, () => {
+  it("centres one line box on the glyphs, as the browser draws them", () => {
+    // GIVEN 18px tall glyphs 2px down an inline box, drawn at 23.2px lines
+    const glyphs = { y: 2, h: 18 };
+
+    // WHEN growing them to their line box
+    const box = aroundGlyphs(glyphs, "23.2px", 1);
+
+    // THEN the line box starts 2.6px higher and is a line tall
+    expect(box.y).toBeCloseTo(-0.6);
+    expect(box.h).toBeCloseTo(23.2);
+  });
+
+  it("grows several lines by half a leading at each end", () => {
+    // GIVEN glyphs over two 20px lines: one line plus a 16px tall last one
+    const glyphs = { y: 10, h: 36 };
+
+    // WHEN growing them to their line boxes
+    const box = aroundGlyphs(glyphs, "20px", 2);
+
+    // THEN they span both lines
+    expect(box).toStrictEqual({ y: 8, h: 40 });
+  });
+
+  it("keeps the glyphs' box at a normal line height", () => {
+    // GIVEN glyphs drawn at line-height normal
+    const glyphs = { y: 2, h: 18 };
+
+    // WHEN growing them to their line box
+    const box = aroundGlyphs(glyphs, "normal", 1);
+
+    // THEN the box is the glyphs'
+    expect(box).toStrictEqual(glyphs);
   });
 });

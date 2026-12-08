@@ -137,6 +137,8 @@ export interface TextRun {
   readonly characterStyles: readonly CharacterStyle[];
   /** The address of the link all of it sits in, when it does. */
   readonly link?: string;
+  /** The computed `line-height` its lines are drawn at, when it isn't the element's own. */
+  readonly lineHeight?: string;
 }
 
 const px = (value: string) => Number.parseFloat(value) || 0;
@@ -318,7 +320,10 @@ export const textStyleOf = (
     paragraphs: Math.max(1, run.chars.split("\n").length),
     autoResize: run.wraps ? "HEIGHT" : "WIDTH_AND_HEIGHT",
     maxLines: 0,
-    lineHeight: lengthOf(style.lineHeight, { value: 100, units: "PERCENT" }),
+    lineHeight: lengthOf(run.lineHeight ?? style.lineHeight, {
+      value: 100,
+      units: "PERCENT",
+    }),
     alignH: textAlignOf(style.textAlign),
     characterStyleIds: run.characterStyleIds,
     characterStyles: run.characterStyles,
