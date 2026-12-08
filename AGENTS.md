@@ -118,17 +118,17 @@ Never trust a generated `.fig` without importing it with FigCraft's own code. `t
 - in a site copy, other sites' iframes on the crawled pages (not the start page) wait out the 5 s start timeout and are left out: their script answers only its parent, the stage, not the picker's page
 
 - box shadows paste as drop and inner shadows, `filter: blur()` and `drop-shadow()` as a layer blur and a drop shadow, `backdrop-filter: blur()` as a background blur; other filter functions are left out (the bar says so). A shadow that only spreads (`inset 0 0 0 1px`, Tailwind's `ring-*`) pastes as a stroke when the box has no border, and gradient borders drawn with `mask-composite` don't paste. A shadow on a box without a fill falls from its children in FigCraft, where CSS casts it from the box
-- WebGL canvases read back blank once shown (no `preserveDrawingBuffer`) and are left out, counted on the bar
+- WebGL canvases read back blank once shown (no `preserveDrawingBuffer`) and are left out, listed on the bar
 - `clip-path` pastes as a mask for `circle()`, `ellipse()`, `inset()` (corners rounded by its first radius only), `polygon()` and `path()` on the border box: the element's layer and a vector mask under it, in a frame that takes the element's place. `url()` clip paths and other reference boxes are left out (the bar says so)
 - an `outline` pastes as an outside stroke only on a box without a border or ring (a layer has one stroke), and without its `outline-offset`
 - `mask-image` pastes for a background colour masked by an image (icons), as that image's shape, and for a single gradient (fades), as an alpha mask with that gradient under the element's layer, placed by `mask-size` and `mask-position`; several mask layers (`mask-composite` gradient borders) are ignored, and the element pastes unmasked
 - `z-index` only reorders positioned (absolute, fixed) layers among their siblings: layers in auto layout flow keep page order, which places them, and a layer lifted by a descendant's `z-index` paints above with all of it. `position: fixed` layers move up to the picked element (or the nearest transformed, filtered or contained ancestor, which holds them in the browser too), out of the clips between, and order there by their own `z-index`, even when an ancestor in between starts a stacking context
 - `::before` / `::after` paste only as painted boxes absolutely positioned in a positioned element (dots, badges); their text (`›`, `|`) and boxes in flow are left out. List markers paste only outside the item, as text where the browser draws them
 - an element clipping one axis only (`overflow-x: clip`) clips both ways when less spills along the other axis than it hides, else not at all
-- images that are cross-origin without CORS, or slower than 10 s, are left out; the bar counts each kind of thing left out, not each instance
+- images that are cross-origin without CORS, or slower than 10 s, are left out; the bar lists each kind of thing left out (up to four lines), not each instance
 - `<textarea>` text is dropped (its text node has no layout box)
 - text the page keeps invisible is dropped: a screen-reader-only `clip` or 1px `overflow: hidden` box, and the −9999px hanging indent
-- rotated elements (`transform` or `rotate`) paste as rotated layers, absolute where the browser draws them, since a transform doesn't move what flows around it; skews, flips and uneven scales on a rotated element can't be a rotated layer, so it pastes straight at the box around it (the bar counts them)
+- rotated elements (`transform` or `rotate`) paste as rotated layers, absolute where the browser draws them, since a transform doesn't move what flows around it; skews, flips and uneven scales on a rotated element can't be a rotated layer, so it pastes straight at the box around it (the bar lists them)
 - `row-reverse` / `column-reverse` paste forward
 - tiled background images start at the box's corner: FigCraft's tiles have no offset
 - no SVG fallback on the clipboard yet
