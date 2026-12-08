@@ -155,15 +155,35 @@ Safari only runs extensions that ship inside an app from the App Store, and FigC
 
 While it captures, the bar at the bottom of the page says what's happening. When it's done, it tells you what it left out, if anything: one kind by name, several as a count.
 
+On a Figma file or in Paper's editor, the bar first offers the whole canvas: <kbd>Enter</kbd> copies every layer on the Figma page (through Figma's own copy), or, in Paper, every frame beside the one you hover. <kbd>Esc</kbd> goes back to picking.
+
+## AI agents (MCP)
+
+AI agents such as Claude Code can capture pages from your browser through an MCP server. It's off until you turn it on.
+
+1. From a clone of this repository, install the agent: `bun run agent:install -- --chrome-extension-id <id>` (the options page shows the command with your id; Firefox needs no id). It copies a single binary to `~/.figcraft-snapshot/bin` and registers it with your browsers.
+2. Open the extension's options and turn on **Let AI agents capture pages**. The toolbar icon shows **MCP** while agents can reach it.
+3. Add it to Claude Code: `claude mcp add figcraft-snapshot -- ~/.figcraft-snapshot/bin/figcraft-snapshot-agent`
+
+| Tool | What it does |
+| --- | --- |
+| `list_tabs` | The open tabs: id, title, URL |
+| `capture` | An element by CSS selector, or the whole page, in a tab (or a URL it opens and closes) |
+| `capture_site` | The whole site from a tab, up to 50 pages |
+| `capture_canvas` | Every frame of a canvas drawn as HTML (Paper), from one frame's selector |
+
+Each capture is saved as a `.fig` file, which the tool returns the path of. macOS and Linux, in Chrome, Chromium, Brave, Edge, Vivaldi, Arc and Firefox; not Safari or Windows yet.
+
 ## Permissions and privacy
 
 | Permission | Why |
 | --- | --- |
 | `activeTab` | Run the picker on the tab you clicked the icon on (or pressed the shortcut in), and only then |
 | `scripting` | Inject the picker into that tab |
-| `<all_urls>` (optional) | Read iframes from other sites. Asked for only when a capture meets one, through an **Allow** button on the picker's bar. Without it, the copy goes ahead without those iframes |
+| `<all_urls>` (optional) | Read iframes from other sites. Asked for only when a capture meets one, through an **Allow** button on the picker's bar. Without it, the copy goes ahead without those iframes. Agent access asks for it too, to capture any tab |
+| `nativeMessaging` (optional) | Talk to the agent binary on your computer. Asked for only when you turn on agent access in the options |
 
-The extension has no background activity on the pages you visit, makes no network requests of its own and sends nothing anywhere: a snapshot goes from the page to your clipboard and nowhere else. It reads images the page already loaded, and leaves out cross-origin images the browser won't let it read.
+The extension has no background activity on the pages you visit, makes no network requests of its own and sends nothing anywhere: a snapshot goes from the page to your clipboard and nowhere else. With agent access on, agents you've connected can list your tabs and capture any page you can open, signed in as you; captures go to files on your computer through the agent binary, never over the network. It reads images the page already loaded, and leaves out cross-origin images the browser won't let it read.
 
 Some pages can't be captured at all: the browser's own pages (`chrome://`, the new tab page, `about:blank`) and the extension stores. If the picker doesn't open, the extension's service worker console says why.
 
