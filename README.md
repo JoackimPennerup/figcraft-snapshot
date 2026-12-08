@@ -248,6 +248,16 @@ Thanks to everyone who has made FigCraft Snapshot better.
   <img src="https://contrib.rocks/image?repo=joaosantos99/figcraft-snapshot" alt="Contributors">
 </a>
 
+## Star history
+
+<a href="https://www.star-history.com/#joaosantos99/figcraft-snapshot&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=joaosantos99/figcraft-snapshot&type=Date&theme=dark">
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=joaosantos99/figcraft-snapshot&type=Date">
+    <img alt="Star history of joaosantos99/figcraft-snapshot" src="https://api.star-history.com/svg?repos=joaosantos99/figcraft-snapshot&type=Date">
+  </picture>
+</a>
+
 ## Credits
 
 - [FigCraft](https://github.com/storytold/figcraft) by the [ArtCraft](https://getartcraft.com/) team, the open-source design tool this pastes into. Its source is the reference for the `.fig` format written here.
