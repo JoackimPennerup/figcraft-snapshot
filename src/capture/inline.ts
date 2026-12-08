@@ -431,8 +431,9 @@ export const styleRuns = (
   const baseKey = JSON.stringify(base);
   const styles: CharacterStyle[] = [];
   const idOf = new Map<string, number>([[baseKey, 0]]);
+  const idOfOwner = new Map<number, number>();
 
-  const ids = owners.map((owner) => {
+  const ownerId = (owner: number) => {
     const style = characterStyleAt(owner);
     const key = JSON.stringify(style);
     let id = idOf.get(key);
@@ -443,8 +444,12 @@ export const styleRuns = (
       idOf.set(key, id);
     }
 
+    idOfOwner.set(owner, id);
+
     return id;
-  });
+  };
+
+  const ids = owners.map((owner) => idOfOwner.get(owner) ?? ownerId(owner));
 
   return { ids: ids.some((id) => id !== 0) ? ids : [], styles };
 };
@@ -676,7 +681,7 @@ export const inlineRun = (
     return item === undefined || item === "break" ? null : linkOf(item.node);
   };
 
-  const links = new Set(text.owners.map(linkAt));
+  const links = new Set([...new Set(text.owners)].map(linkAt));
   const [shared = null] = links.size === 1 ? links : [];
 
   const runs = styleRuns(
