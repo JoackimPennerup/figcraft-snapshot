@@ -1,6 +1,7 @@
 import type { ContentScriptContext } from "wxt/utils/content-script-context";
 import { createShadowRootUi } from "wxt/utils/content-script-ui/shadow-root";
 
+import { renderBar } from "@/entrypoints/picker.content/bar";
 import type { CanvasApp } from "@/src/canvas/apps";
 import { startFigWrite, writeFigToClipboard } from "@/src/clipboard/write";
 import type { FigWrite } from "@/src/clipboard/write";
@@ -13,14 +14,18 @@ import {
   shieldFrames,
 } from "@/src/picker/frames";
 import {
+  CANVAS_HOVER_MESSAGE,
   FRAME_PICKING_MESSAGE,
   FRAME_SILENT_MESSAGE,
+  canvasOfferMessage,
   isApple,
-  wholePageShortcut,
-  wholeSiteShortcut,
+  pickingMessage,
 } from "@/src/picker/messages";
+import type { BarMessage, Tone } from "@/src/picker/messages";
 import {
   describeElement,
+  describeSize,
+  elementName,
   isWholePageShortcut,
   isWholeSiteShortcut,
   stepForKey,
@@ -48,11 +53,14 @@ export interface Picked {
   /** Take the overlay down. */
   readonly close: () => void;
   /** Show `message` in the bar while the capture runs. */
-  readonly status: (message: string) => void;
-  /** Show `message` in the bar, then take the overlay down. */
-  readonly notify: (message: string) => void;
+  readonly status: (message: BarMessage) => void;
+  /**
+   * Show `message` in the bar, then take the overlay down: after a moment, longer when it has
+   * more to read, or at Esc.
+   */
+  readonly notify: (message: BarMessage) => void;
   /** Show `message` with the extension page at `url` (a button) in the bar, until `notify`. */
-  readonly offer: (message: string, url: string) => void;
+  readonly offer: (message: BarMessage, url: string) => void;
   /**
    * Put the `.fig` file on the clipboard. The first write was already started by the click or key
    * that picked, while it counted as the user's gesture (Safari's rule). A nested picker sends its
@@ -64,7 +72,7 @@ export interface Picked {
    * Show `message` in the bar until Enter, which starts a clipboard write and hands it back, or
    * Esc (`undefined`), which takes it down.
    */
-  readonly waitForEnter: (message: string) => Promise<FigWrite | undefined>;
+  readonly waitForEnter: (message: BarMessage) => Promise<FigWrite | undefined>;
 }
 
 /**
@@ -92,7 +100,21 @@ export interface PickerOptions {
 /** The pick, `"up"` when a nested picker was left by its top, or `undefined` when cancelled. */
 export type PickerResult = Picked | "up" | undefined;
 
-const NOTICE_MS = 3200;
+const NOTICE_MS = {
+  busy: 3200,
+  done: 3200,
+  warn: 6000,
+  error: 9000,
+} as const satisfies Record<Tone, number>;
+
+const MS_PER_DETAIL = 1200;
+
+const noticeMs = ({ tone = "done", details = [] }: BarMessage) =>
+  NOTICE_MS[tone] + details.length * MS_PER_DETAIL;
+
+const SILENT_MS = 2800;
+
+const BAR_ZONE = 96;
 
 const pickLabel = (
   remote: string | undefined,
@@ -121,46 +143,13 @@ const div = (className: string) => {
   return el;
 };
 
-const boldKey = (key: string) => {
-  const b = document.createElement("b");
-  b.textContent = key;
+const span = (className: string, text: string) => {
+  const el = document.createElement("span");
+  el.className = className;
+  el.textContent = text;
 
-  return b;
+  return el;
 };
-
-const hintNodes = () => [
-  "Hover an element · ",
-  boldKey("↑ ↓ ← →"),
-  " fine-tune · ",
-  boldKey("Enter"),
-  " or click to capture · ",
-  boldKey(wholePageShortcut(navigator.userAgent)),
-  " the whole page · ",
-  boldKey(wholeSiteShortcut(navigator.userAgent)),
-  " the whole site · ",
-  boldKey("Esc"),
-  " to cancel",
-];
-
-const canvasOfferNodes = (app: CanvasApp) => [
-  "Copy the whole canvas? · ",
-  boldKey("Enter"),
-  app === "figma"
-    ? " copies every layer on this page · "
-    : ", then hover a frame: copies it and every frame beside it · ",
-  boldKey("Esc"),
-  " to pick something instead",
-];
-
-const canvasHoverNodes = () => [
-  "Hover a frame on the canvas (",
-  boldKey("↑"),
-  " to its edge) · ",
-  boldKey("Enter"),
-  " or click copies it and every frame beside it · ",
-  boldKey("Esc"),
-  " to cancel",
-];
 
 /**
  * Open the picker over the page: hover highlights an element, the arrow keys move to its parent,
@@ -195,10 +184,16 @@ export const openPicker = async (
   label.hidden = true;
   let offeringCanvas = canvas !== undefined && !nested;
   let pickingCanvas = false;
-  bar.append(
-    ...(offeringCanvas && canvas !== undefined
-      ? canvasOfferNodes(canvas)
-      : hintNodes())
+  const hints = pickingMessage(navigator.userAgent);
+  let said = 0;
+
+  const say = (message: BarMessage) => {
+    said += 1;
+    renderBar(bar, message);
+  };
+
+  say(
+    offeringCanvas && canvas !== undefined ? canvasOfferMessage(canvas) : hints
   );
   bar.hidden = nested;
 
@@ -257,9 +252,16 @@ export const openPicker = async (
     label.style.top = `${rect.top - 1}px`;
     const roomAboveBox = rect.top > 24;
     label.style.transform = roomAboveBox ? "translateY(-100%)" : "none";
-    label.textContent = describeElement(el, rect);
+    label.replaceChildren(
+      span("name", elementName(el)),
+      span("size", describeSize(rect))
+    );
     box.hidden = false;
     label.hidden = false;
+    bar.classList.toggle(
+      "top",
+      rect.bottom > window.innerHeight - BAR_ZONE && rect.top > BAR_ZONE
+    );
   };
 
   const { promise, resolve } = Promise.withResolvers<PickerResult>();
@@ -296,7 +298,7 @@ export const openPicker = async (
     stopListening();
     box.hidden = true;
     label.hidden = true;
-    bar.replaceChildren();
+    say({ tone: "busy", parts: ["Copying…"] });
 
     const picked: Picked = {
       element,
@@ -307,26 +309,44 @@ export const openPicker = async (
       close: () => {
         ui.remove();
       },
-      status: (message) => {
-        bar.textContent = message;
-      },
+      status: say,
       notify: (message) => {
-        bar.textContent = message;
-        ctx.setTimeout(() => {
+        say(message);
+        const keys = new AbortController();
+
+        const dismiss = () => {
+          keys.abort();
           ui.remove();
-        }, NOTICE_MS);
+        };
+
+        ctx.onInvalidated(() => {
+          keys.abort();
+        });
+        window.addEventListener(
+          "keydown",
+          (event) => {
+            if (event.key === "Escape") {
+              event.preventDefault();
+              event.stopImmediatePropagation();
+              dismiss();
+            }
+          },
+          { capture: true, signal: keys.signal }
+        );
+        ctx.setTimeout(dismiss, noticeMs(message));
       },
       offer: (message, url) => {
         const button = document.createElement("iframe");
         button.className = "offer";
         button.src = url;
-        bar.replaceChildren(message, button);
+        say(message);
+        bar.append(button);
         ctx.setTimeout(() => {
           ui.remove();
         }, UNANSWERED_OFFER_MS);
       },
       waitForEnter: async (message) => {
-        bar.textContent = message;
+        say(message);
         const keys = new AbortController();
         const answer = Promise.withResolvers<FigWrite | undefined>();
         ctx.onInvalidated(() => {
@@ -373,14 +393,14 @@ export const openPicker = async (
     offeringCanvas = false;
 
     if (event.key === "Escape") {
-      bar.replaceChildren(...hintNodes());
+      say(hints);
     } else if (canvas === "figma") {
       pick(document.documentElement, { canvas });
     } else if (target) {
       pick(target, { canvas: "paper" });
     } else {
       pickingCanvas = true;
-      bar.replaceChildren(...canvasHoverNodes());
+      say(CANVAS_HOVER_MESSAGE);
     }
   };
 
@@ -394,7 +414,7 @@ export const openPicker = async (
     delegatingToFrame = true;
     box.hidden = true;
     label.hidden = true;
-    bar.textContent = FRAME_PICKING_MESSAGE;
+    say(FRAME_PICKING_MESSAGE);
     unshield();
     frame.focus();
 
@@ -411,11 +431,17 @@ export const openPicker = async (
           pick(frame, { remote: outcome.id });
         } else if (outcome.kind === "up") {
           unshield = shieldFrames(shielded);
-          bar.replaceChildren(...hintNodes());
+          say(hints);
           show(frame);
         } else if (outcome.kind === "silent") {
           unshield = shieldFrames(shielded);
-          bar.replaceChildren(FRAME_SILENT_MESSAGE);
+          say(FRAME_SILENT_MESSAGE);
+          const silent = said;
+          ctx.setTimeout(() => {
+            if (said === silent && !listening.signal.aborted) {
+              say(hints);
+            }
+          }, SILENT_MS);
           show(frame);
         } else {
           cancel();

@@ -2,11 +2,14 @@ import { describe, expect, it } from "@effect/vitest";
 
 import {
   canvasCopiedMessage,
+  canvasOfferMessage,
   copiedMessage,
   crawlingMessage,
   failedMessage,
   figmaCopiedMessage,
   pasteShortcut,
+  pickingMessage,
+  plainText,
   pressToCopyMessage,
   siteCopiedMessage,
   wholePageShortcut,
@@ -30,38 +33,90 @@ describe(pasteShortcut, () => {
 });
 
 describe(copiedMessage, () => {
-  it("says what was left out, or counts it", () => {
-    // GIVEN no warnings, one, and two
+  it("says to paste, with the paste shortcut as a key", () => {
+    // GIVEN a copy that left nothing out
+    const warnings: string[] = [];
+
+    // WHEN writing the message
+    const message = copiedMessage(warnings, MAC);
+
+    // THEN it is done, and names the key
+    expect(message).toStrictEqual({
+      tone: "done",
+      parts: ["Snapshot copied · paste with ", { key: "⌘V" }, " in FigCraft"],
+    });
+  });
+
+  it("lists each kind of thing left out, capitalised, as a warning", () => {
+    // GIVEN a copy that left out two kinds of things
     const warnings = [
-      [],
-      ["iframes from other sites were left out"],
-      ["a", "b"],
+      "iframes from other sites were left out",
+      "filters other than blur and drop-shadow were left out",
     ];
 
-    // WHEN writing the message for each
-    const messages = warnings.map((list) => copiedMessage(list, MAC));
+    // WHEN writing the message
+    const message = copiedMessage(warnings, MAC);
 
-    // THEN the warning, or the count, follows the paste hint
-    expect(messages).toStrictEqual([
-      "Snapshot copied — press ⌘V in FigCraft",
-      "Snapshot copied — press ⌘V in FigCraft · iframes from other sites were left out",
-      "Snapshot copied — press ⌘V in FigCraft · 2 things left out",
+    // THEN it warns, with one detail line per kind
+    expect([message.tone, message.details]).toStrictEqual([
+      "warn",
+      [
+        "Iframes from other sites were left out",
+        "Filters other than blur and drop-shadow were left out",
+      ],
     ]);
   });
 });
 
 describe(failedMessage, () => {
-  it("gives the error's message", () => {
+  it("gives the error's message under the line", () => {
     // GIVEN a clipboard error
     const error = new Error("Document is not focused.");
 
     // WHEN writing the message
     const message = failedMessage(error);
 
-    // THEN it says why
-    expect(message).toBe(
-      "Couldn't copy the snapshot: Document is not focused."
-    );
+    // THEN it is an error that says why
+    expect(message).toStrictEqual({
+      tone: "error",
+      parts: ["Couldn't copy the snapshot"],
+      details: ["Document is not focused."],
+    });
+  });
+});
+
+describe(pickingMessage, () => {
+  it("lists the shortcuts with this platform's modifier", () => {
+    // GIVEN a Windows user agent
+    const agent = WINDOWS;
+
+    // WHEN writing the picking hints
+    const { hints } = pickingMessage(agent);
+
+    // THEN each shortcut's keys are named for Windows
+    expect(hints.map(({ keys }) => keys.join(" "))).toStrictEqual([
+      "↵",
+      "↑ ↓ ← →",
+      "Ctrl+↵",
+      "Ctrl+Shift+↵",
+      "Esc",
+    ]);
+  });
+});
+
+describe(canvasOfferMessage, () => {
+  it("names the design app it offers the canvas of", () => {
+    // GIVEN Figma and Paper
+    const apps = ["figma", "paper"] as const;
+
+    // WHEN offering each canvas
+    const lines = apps.map((app) => plainText(canvasOfferMessage(app).parts));
+
+    // THEN the offer names the app
+    expect(lines).toStrictEqual([
+      "Copy the whole Figma canvas?",
+      "Copy the whole Paper canvas?",
+    ]);
   });
 });
 
@@ -99,8 +154,14 @@ describe(crawlingMessage, () => {
     // WHEN describing the copy's progress
     const message = crawlingMessage(at.page, at.known, at.path);
 
-    // THEN the bar shows all of it
-    expect(message).toBe("Copying the site · 4 of 17 · /pricing · Esc to stop");
+    // THEN the bar shows all of it, and how far along it is
+    expect(message).toStrictEqual({
+      tone: "busy",
+      parts: ["Copying the site · page 4 of 17"],
+      hints: [{ keys: ["Esc"], label: "stop and keep what's copied" }],
+      details: ["/pricing"],
+      progress: 4 / 17,
+    });
   });
 
   it("never knows of fewer pages than the one it is on", () => {
@@ -110,26 +171,37 @@ describe(crawlingMessage, () => {
     // WHEN describing the copy's progress
     const message = crawlingMessage(at.page, at.known, at.path);
 
-    // THEN it counts at least that page
-    expect(message).toBe("Copying the site · 3 of 3 · /a · Esc to stop");
+    // THEN it counts at least that page, and is not past the end
+    expect([plainText(message.parts), message.progress]).toStrictEqual([
+      "Copying the site · page 3 of 3",
+      1,
+    ]);
   });
 });
 
 describe(siteCopiedMessage, () => {
   it("counts the pages and says what was left out", () => {
     // GIVEN a copy of one page and one of three with a warning
-    const copies = [
-      siteCopiedMessage(1, [], MAC),
-      siteCopiedMessage(3, ["stopped at 50 pages"], WINDOWS),
-    ];
+    const copies = { one: 1, three: 3 };
 
-    // WHEN reading the messages
-    const [one, three] = copies;
+    // WHEN writing the message for each
+    const one = siteCopiedMessage(copies.one, [], MAC);
+
+    const three = siteCopiedMessage(
+      copies.three,
+      ["stopped at 50 pages"],
+      WINDOWS
+    );
 
     // THEN each counts its pages, with the paste shortcut and the warning
-    expect([one, three]).toStrictEqual([
-      "Site copied, 1 page — press ⌘V in FigCraft",
-      "Site copied, 3 pages — press Ctrl+V in FigCraft · stopped at 50 pages",
+    expect([
+      plainText(one.parts),
+      plainText(three.parts),
+      three.details,
+    ]).toStrictEqual([
+      "Site copied, 1 page · paste with ⌘V in FigCraft",
+      "Site copied, 3 pages · paste with Ctrl+V in FigCraft",
+      ["Stopped at 50 pages"],
     ]);
   });
 });
@@ -143,9 +215,13 @@ describe(pressToCopyMessage, () => {
     const message = pressToCopyMessage(pages);
 
     // THEN the bar says how many and which keys
-    expect(message).toBe(
-      "12 pages ready · press Enter to copy · Esc to drop them"
-    );
+    expect([plainText(message.parts), message.hints]).toStrictEqual([
+      "12 pages ready, but the clipboard needs a key press",
+      [
+        { keys: ["↵"], label: "copy" },
+        { keys: ["Esc"], label: "drop them" },
+      ],
+    ]);
   });
 });
 
@@ -158,11 +234,19 @@ describe(figmaCopiedMessage, () => {
     const messages = copies.map((copy) => figmaCopiedMessage(copy, MAC));
 
     // THEN each says what happened and what to do
-    expect(messages).toStrictEqual([
-      "Canvas copied — press ⌘V in FigCraft",
-      "This Figma page has no layers to copy",
-      "Couldn't run Figma's copy — press ⌘A then ⌘C in Figma, and ⌘V in FigCraft",
-      "Couldn't run Figma's copy — press ⌘A then ⌘C in Figma, and ⌘V in FigCraft",
+    expect(
+      messages.map(({ tone, parts }) => [tone, plainText(parts)])
+    ).toStrictEqual([
+      ["done", "Canvas copied · paste with ⌘V in FigCraft"],
+      ["warn", "This Figma page has no layers to copy"],
+      [
+        "error",
+        "Couldn't run Figma's copy: press ⌘A ⌘C here, then ⌘V in FigCraft",
+      ],
+      [
+        "error",
+        "Couldn't run Figma's copy: press ⌘A ⌘C here, then ⌘V in FigCraft",
+      ],
     ]);
   });
 });
@@ -180,10 +264,24 @@ describe(canvasCopiedMessage, () => {
       canvasCopiedMessage(frames, warnings, WINDOWS)
     );
 
-    // THEN each counts its frames
-    expect(messages).toStrictEqual([
-      "Canvas copied, 1 frame — press Ctrl+V in FigCraft",
-      "Canvas copied, 3 frames — press Ctrl+V in FigCraft · videos were left out",
+    // THEN each counts its frames, and the second warns of what was left out
+    expect(
+      messages.map(({ tone, parts, details }) => [
+        tone,
+        plainText(parts),
+        details,
+      ])
+    ).toStrictEqual([
+      [
+        "done",
+        "Canvas copied, 1 frame · paste with Ctrl+V in FigCraft",
+        undefined,
+      ],
+      [
+        "warn",
+        "Canvas copied, 3 frames · paste with Ctrl+V in FigCraft",
+        ["Videos were left out"],
+      ],
     ]);
   });
 });

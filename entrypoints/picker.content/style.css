@@ -1,5 +1,14 @@
 /* The overlay covers the viewport but lets every pointer event through to the page. */
 :host {
+  --ink: #0f172a;
+  --text: #f8fafc;
+  --muted: #94a3b8;
+  --detail: #cbd5e1;
+  --accent: #2dd4bf;
+  --warn: #fbbf24;
+  --error: #f87171;
+  --cap: rgb(255 255 255 / 0.1);
+
   position: fixed !important;
   inset: 0 !important;
   z-index: 2147483647 !important;
@@ -17,11 +26,17 @@
     sans-serif;
 }
 
+[hidden] {
+  display: none !important;
+}
+
+/* Two rings, light outside dark, so the box shows on any page, teal ones included. */
 .box {
   position: fixed;
   border: 1.5px solid #14b8a6;
   border-radius: 3px;
   background: rgb(20 184 166 / 0.12);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.55);
   transition:
     left 60ms ease-out,
     top 60ms ease-out,
@@ -31,48 +46,228 @@
 
 .label {
   position: fixed;
+  display: flex;
+  gap: 6px;
   max-width: 60vw;
-  overflow: hidden;
   padding: 3px 8px;
   border-radius: 5px 5px 3px 3px;
-  background: #0f172a;
-  color: #f8fafc;
-  text-overflow: ellipsis;
+  background: var(--ink);
+  color: var(--text);
   white-space: nowrap;
+}
+
+.label .name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+.label .size {
+  flex: none;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .bar {
   position: fixed;
   bottom: 24px;
   left: 50%;
-  max-width: 88vw;
-  overflow: hidden;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: max-content;
+  max-width: min(92vw, 760px);
   padding: 8px 16px;
-  border-radius: 999px;
-  background: #0f172a;
-  box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
-  color: #f8fafc;
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--ink);
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.08),
+    0 8px 24px rgb(0 0 0 / 0.28);
+  color: var(--text);
+  transform: translateX(-50%);
+  animation: rise 160ms ease-out;
+}
+
+/* Out of the way of a box whose bottom edge the bar would hide. */
+.bar.top {
+  top: 24px;
+  bottom: auto;
+  animation-name: drop;
+}
+
+.bar[data-tone] {
+  padding-left: 12px;
+}
+
+.body {
+  min-width: 0;
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 16px;
+}
+
+.bar[data-tone] .line {
+  justify-content: flex-start;
+}
+
+.lead {
+  overflow-wrap: anywhere;
+}
+
+.hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.keys {
+  display: inline-flex;
+  gap: 2px;
+}
+
+kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: var(--cap);
+  box-shadow: inset 0 -1px 0 rgb(0 0 0 / 0.45);
+  color: var(--text);
+  font-weight: 600;
+  font-size: 11px;
+  line-height: 1;
+  vertical-align: middle;
+}
+
+.lead kbd {
+  margin: -2px 0;
+}
+
+.details {
+  margin-top: 2px;
+  list-style: none;
+}
+
+.details li {
+  overflow: hidden;
+  color: var(--detail);
+  font-size: 11.5px;
   text-overflow: ellipsis;
   white-space: nowrap;
-  transform: translateX(-50%);
 }
 
-.bar b {
-  color: #5eead4;
-  font-weight: 600;
+/* The tone's mark: a filled disc with a glyph, or a ring that turns while the copy runs. */
+.icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-top: 1.5px;
+  border-radius: 50%;
+  background: var(--tone);
+  color: var(--ink);
 }
 
-[hidden] {
-  display: none !important;
+.icon svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.bar[data-tone="busy"] .icon {
+  border: 2px solid rgb(255 255 255 / 0.15);
+  border-top-color: var(--accent);
+  background: none;
+  animation: turn 700ms linear infinite;
+}
+
+.bar[data-tone="busy"],
+.bar[data-tone="done"] {
+  --tone: var(--accent);
+}
+
+.bar[data-tone="warn"] {
+  --tone: var(--warn);
+}
+
+.bar[data-tone="error"] {
+  --tone: var(--error);
+}
+
+.progress {
+  position: absolute;
+  right: 16px;
+  bottom: 0;
+  left: 16px;
+  height: 2px;
+  overflow: hidden;
+  border-radius: 1px;
+  background: rgb(255 255 255 / 0.1);
+}
+
+.progress span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left;
+  transition: transform 240ms ease-out;
 }
 
 /* The extension page the bar embeds for a button: the only part of the overlay that takes clicks. */
 .offer {
+  flex: none;
   width: 72px;
   height: 24px;
-  margin-left: 10px;
+  margin: -2px 0 -2px 4px;
   border: 0;
-  vertical-align: middle;
   pointer-events: auto;
   color-scheme: normal;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 6px);
+  }
+}
+
+@keyframes drop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -6px);
+  }
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar,
+  .box {
+    transition: none;
+    animation: none;
+  }
+
+  .bar[data-tone="busy"] .icon {
+    animation-duration: 2s;
+  }
 }
