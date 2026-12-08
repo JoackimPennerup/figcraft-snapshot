@@ -1,7 +1,13 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from "@effect/vitest";
 
 import type { ScrolledWindow } from "@/src/capture/reveal";
-import { nextScroll, scrolledTo } from "@/src/capture/reveal";
+import {
+  nextScroll,
+  scrolledTo,
+  settle,
+  watchReactions,
+} from "@/src/capture/reveal";
 
 describe(nextScroll, () => {
   it("steps most of a viewport at a time and stops at the end", () => {
@@ -52,5 +58,45 @@ describe(scrolledTo, () => {
 
     // THEN it went there and returned to where the user had it
     expect(to).toStrictEqual(["0,0", "5,8"]);
+  });
+});
+
+describe(settle, () => {
+  it("moves on from a page that stays still", async () => {
+    // GIVEN a page that has not reacted to scrolling
+    const reactions = watchReactions(document);
+
+    // WHEN waiting after a scroll
+    const reacted = await settle(window, reactions, reactions.count(), false);
+    reactions.stop();
+
+    // THEN the page is still taken as not reacting
+    expect(reacted).toBeFalsy();
+  });
+
+  it("notices a page that changes its DOM after a scroll", async () => {
+    // GIVEN a page that reveals a section once scrolled
+    const reactions = watchReactions(document);
+    const before = reactions.count();
+    document.body.append(document.createElement("section"));
+
+    // WHEN waiting after the scroll
+    const reacted = await settle(window, reactions, before, false);
+    reactions.stop();
+
+    // THEN the page is taken as reacting
+    expect(reacted).toBeTruthy();
+  });
+
+  it("keeps waiting the full step for a page that reacted before", async () => {
+    // GIVEN a page that reacted to an earlier scroll, quiet now
+    const reactions = watchReactions(document);
+
+    // WHEN waiting after the next scroll
+    const reacted = await settle(window, reactions, reactions.count(), true);
+    reactions.stop();
+
+    // THEN it is still taken as reacting
+    expect(reacted).toBeTruthy();
   });
 });
