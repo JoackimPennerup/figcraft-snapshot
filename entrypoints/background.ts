@@ -1,5 +1,12 @@
 import { Effect } from "effect";
 
+import { AGENT_ACCESS } from "@/src/agent/access";
+import {
+  agentStatus,
+  connectAgent,
+  disconnectAgent,
+} from "@/src/agent/connection";
+import { isAgentStatusMessage } from "@/src/agent/messages";
 import { copyFigmaPage, isFigmaCopy } from "@/src/canvas/figma";
 import { isCanvasMessage } from "@/src/canvas/protocol";
 import { ALL_SITES, isFrameMessage } from "@/src/frames/protocol";
@@ -129,6 +136,23 @@ const copyFigma = async (sender: Browser.runtime.MessageSender) => {
   return isFigmaCopy(ran?.result) ? ran.result : "no-api";
 };
 
+const connectAgents = () => {
+  Effect.runFork(Effect.tryPromise(connectAgent).pipe(Effect.ignore));
+};
+
+const followAgentAccess = () => {
+  Effect.runFork(
+    Effect.tryPromise(
+      async () => await browser.permissions.contains(AGENT_ACCESS)
+    ).pipe(
+      Effect.andThen((allowed) =>
+        allowed ? Effect.tryPromise(connectAgent) : Effect.sync(disconnectAgent)
+      ),
+      Effect.ignore
+    )
+  );
+};
+
 /**
  * Injects the picker on the toolbar click or the shortcut; scripting fails on pages extensions
  * can't touch (chrome://, the web store), which is logged: nothing to pick there. Once the user
@@ -142,8 +166,16 @@ const copyFigma = async (sender: Browser.runtime.MessageSender) => {
  *
  * On Figma, runs Figma's own copy of the page in the page's main world, where its `figma` global
  * is, for the picker that asks.
+ *
+ * With agent access on (its permissions granted in the options page), holds a port to the native
+ * messaging host, which relays MCP servers' calls: on every start of the background, the
+ * browser's included, and as the permissions change. Answers the options page's status asks.
  */
 export default defineBackground(() => {
+  connectAgents();
+  browser.runtime.onStartup.addListener(connectAgents);
+  browser.permissions.onAdded.addListener(followAgentAccess);
+  browser.permissions.onRemoved.addListener(followAgentAccess);
   browser.action.onClicked.addListener((tab) => {
     Effect.runFork(injectPicker(tab.id));
   });
@@ -154,6 +186,17 @@ export default defineBackground(() => {
   });
   // WARNING: return true, or Chrome closes the channel before `sendResponse` answers.
   browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    if (isAgentStatusMessage(message)) {
+      connectAgent()
+        .catch(() => null)
+        .then(agentStatus)
+        .then(sendResponse)
+        .catch(() => null);
+
+      // oxlint-disable-next-line typescript/strict-void-return
+      return true;
+    }
+
     if (isCanvasMessage(message)) {
       copyFigma(sender)
         .then(sendResponse)

@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="manifest.open_in_tab" content="false" />
+    <title>FigCraft Snapshot options</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --text: #0f172a;
+        --muted: #475569;
+        --line: #e2e8f0;
+        --code: #f1f5f9;
+        --good: #0f766e;
+        --bad: #b91c1c;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --text: #e2e8f0;
+          --muted: #94a3b8;
+          --line: #334155;
+          --code: #1e293b;
+          --good: #5eead4;
+          --bad: #fca5a5;
+        }
+      }
+      body {
+        margin: 0;
+        padding: 16px 20px 20px;
+        min-width: 360px;
+        max-width: 560px;
+        color: var(--text);
+        font:
+          14px/1.5 -apple-system,
+          "Segoe UI",
+          system-ui,
+          sans-serif;
+      }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 15px;
+      }
+      p {
+        margin: 0 0 12px;
+        color: var(--muted);
+      }
+      label {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        font-weight: 600;
+      }
+      #status {
+        margin: 8px 0 16px;
+        font-weight: 600;
+      }
+      #status.connected {
+        color: var(--good);
+      }
+      #status.error {
+        color: var(--bad);
+      }
+      ol {
+        margin: 0;
+        padding-left: 20px;
+      }
+      li {
+        margin-bottom: 8px;
+      }
+      code {
+        display: block;
+        margin-top: 4px;
+        padding: 6px 8px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: var(--code);
+        font:
+          12px/1.4 ui-monospace,
+          Menlo,
+          monospace;
+        overflow-wrap: anywhere;
+        user-select: all;
+      }
+      [hidden] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>AI agents (MCP)</h1>
+    <p>
+      Lets AI agents such as Claude Code list your tabs and capture any page you
+      can open, signed in as you, as .fig files. Off until you turn it on.
+    </p>
+    <div id="agents">
+      <label
+        ><input id="access" type="checkbox" /> Let AI agents capture
+        pages</label
+      >
+      <div id="status"></div>
+      <ol>
+        <li>
+          Install the agent once, from a clone of the extension's repository:
+          <code id="install"></code>
+        </li>
+        <li>
+          Add it to Claude Code:
+          <code
+            >claude mcp add figcraft-snapshot --
+            ~/.figcraft-snapshot/bin/figcraft-snapshot-agent</code
+          >
+        </li>
+      </ol>
+    </div>
+    <p id="unsupported" hidden>
+      This browser can't talk to programs on your computer for the extension, so
+      agents can't reach it here.
+    </p>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

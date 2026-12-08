@@ -9,6 +9,9 @@ import { defineConfig } from "wxt";
  * declares that it collects no data. Safari is built as manifest v3 like Chrome
  * (`bun run build:safari` passes `--mv3`, which WXT needs told, since it would pick v2 there),
  * and asks for Safari 17.4, the first with `Promise.withResolvers`, which the picker is built on.
+ * `nativeMessaging` is optional too, with `<all_urls>`: the options page asks for both when the
+ * user lets AI agents capture pages through the agent binary (`tools/agent`). Safari leaves it out:
+ * its extensions talk only to the app they ship in.
  */
 export default defineConfig({
   webExt: {
@@ -33,6 +36,7 @@ export default defineConfig({
     description:
       "Capture any element on a web page and paste it into FigCraft as editable layers.",
     permissions: ["activeTab", "scripting"],
+    ...(browser !== "safari" && { optional_permissions: ["nativeMessaging"] }),
     optional_host_permissions: ["<all_urls>"],
     web_accessible_resources: [
       { resources: ["allow.html"], matches: ["<all_urls>"] },
