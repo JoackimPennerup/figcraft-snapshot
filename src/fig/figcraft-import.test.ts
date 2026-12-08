@@ -99,7 +99,7 @@ const PNG = Uint8Array.from(
   (char) => char.codePointAt(0) ?? 0
 );
 
-const PNG_HEX = [...sha1(PNG)]
+const PNG_HEX = [...(await sha1(PNG))]
   .map((byte) => byte.toString(16).padStart(2, "0"))
   .join("");
 

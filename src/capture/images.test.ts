@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "@effect/vitest";
 import {
   ImageStore,
   dataUriBytes,
+  imageElementSource,
   isRasterImage,
   standaloneSvg,
   urlSource,
@@ -69,6 +70,73 @@ describe(videoSource, () => {
     expect([fetched, bytes]).toStrictEqual([
       ["https://cdn.example/poster.png"],
       png,
+    ]);
+  });
+});
+
+describe(imageElementSource, () => {
+  it("keeps the file of an image the page shows instead of redrawing it", async () => {
+    // GIVEN a JPEG <img> whose file its URL hands back
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+    const image = document.createElement("img");
+    image.src = "https://cdn.example/photo.jpg";
+
+    // WHEN reading its image
+    const bytes = await imageElementSource(
+      image,
+      async () => await Promise.resolve(jpeg)
+    )();
+
+    // THEN its own JPEG comes back, not a PNG drawn from it
+    expect(bytes).toStrictEqual(jpeg);
+  });
+
+  it("falls back to the file when the image isn't drawn on the page", async () => {
+    // GIVEN an <img> still loading, whose file comes back as an SVG redrawn to a PNG
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 9]);
+    const image = document.createElement("img");
+    image.src = "https://cdn.example/icon.svg";
+
+    // WHEN reading its image
+    const bytes = await imageElementSource(
+      image,
+      async () => await Promise.resolve(png)
+    )();
+
+    // THEN the file's bytes come back
+    expect(bytes).toStrictEqual(png);
+  });
+});
+
+describe(ImageStore, () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("fetches each URL once however many layers use it", async () => {
+    // GIVEN a host serving a PNG, counting its requests
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+    const fetched: string[] = [];
+
+    vi.stubGlobal("fetch", async (url: string) => {
+      fetched.push(url);
+
+      return await Promise.resolve(
+        new Response(png, { headers: { "content-type": "image/png" } })
+      );
+    });
+
+    const store = new ImageStore();
+
+    // WHEN three layers read the same background image
+    const files = await Promise.all(
+      [1, 2, 3].map(async () => await store.file("https://cdn.example/bg.png"))
+    );
+
+    // THEN it was fetched once, and each layer has its bytes
+    expect([fetched, files]).toStrictEqual([
+      ["https://cdn.example/bg.png"],
+      [png, png, png],
     ]);
   });
 });

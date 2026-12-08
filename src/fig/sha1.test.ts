@@ -1,19 +1,25 @@
 import { createHash, randomBytes } from "node:crypto";
 
-import { describe, expect, it } from "@effect/vitest";
+import { afterEach, describe, expect, it, vi } from "@effect/vitest";
 
 import { sha1 } from "@/src/fig/sha1";
 
 const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
 
 describe(sha1, () => {
-  it("matches the standard test vectors", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("matches the standard test vectors", async () => {
     // GIVEN the empty string, "abc" and the pangram
     const inputs = ["", "abc", "The quick brown fox jumps over the lazy dog"];
 
     // WHEN hashing each
-    const digests = inputs.map((text) =>
-      hex(sha1(new TextEncoder().encode(text)))
+    const digests = await Promise.all(
+      inputs.map(async (text) =>
+        hex(await sha1(new TextEncoder().encode(text)))
+      )
     );
 
     // THEN they are the published digests
@@ -24,14 +30,16 @@ describe(sha1, () => {
     ]);
   });
 
-  it("matches Node's SHA-1 across block boundaries and on an image-sized input", () => {
+  it("matches Node's SHA-1 across block boundaries and on an image-sized input", async () => {
     // GIVEN inputs around the 64-byte block and its padding, and 100 KB of random bytes
     const inputs = [55, 56, 63, 64, 65, 100_000].map(
       (size) => new Uint8Array(randomBytes(size))
     );
 
     // WHEN hashing each here and with Node
-    const ours = inputs.map((bytes) => hex(sha1(bytes)));
+    const ours = await Promise.all(
+      inputs.map(async (bytes) => hex(await sha1(bytes)))
+    );
 
     const node = inputs.map((bytes) =>
       createHash("sha1").update(bytes).digest("hex")
@@ -39,5 +47,24 @@ describe(sha1, () => {
 
     // THEN they agree
     expect(ours).toStrictEqual(node);
+  });
+
+  it("agrees with Node on a page without crypto.subtle", async () => {
+    // GIVEN a page served over plain HTTP, where the browser has no digest of its own
+    const inputs = [0, 1, 55, 56, 63, 64, 119, 120, 100_000].map(
+      (size) => new Uint8Array(randomBytes(size))
+    );
+
+    vi.stubGlobal("crypto", {});
+
+    // WHEN hashing inputs around the 64-byte block and its padding
+    const digests = await Promise.all(
+      inputs.map(async (bytes) => hex(await sha1(bytes)))
+    );
+
+    // THEN they are what Node computes for the same bytes
+    expect(digests).toStrictEqual(
+      inputs.map((bytes) => createHash("sha1").update(bytes).digest("hex"))
+    );
   });
 });

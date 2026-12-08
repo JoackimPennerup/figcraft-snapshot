@@ -28,6 +28,17 @@ const percentBytes = (text: string) => {
   return new Uint8Array(bytes);
 };
 
+const base64Bytes = (base64: string) => {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.codePointAt(i) ?? 0;
+  }
+
+  return bytes;
+};
+
 /**
  * The bytes of a `data:` URI: base64 when its header says so, else percent-encoded.
  *
@@ -39,7 +50,7 @@ export const dataUriBytes = (uri: string) => {
   const body = uri.slice(comma + 1);
 
   if (/;base64$/iu.test(uri.slice(0, comma))) {
-    return Uint8Array.from(atob(body), (char) => char.codePointAt(0) ?? 0);
+    return base64Bytes(body);
   }
 
   return percentBytes(body);
@@ -51,16 +62,24 @@ export const dataUriBytes = (uri: string) => {
  * @param bytes - The image file.
  * @returns 40 hex digits.
  */
-export const sha1Hex = (bytes: Uint8Array) =>
-  Array.from(sha1(bytes), (byte) => byte.toString(16).padStart(2, "0")).join(
-    ""
-  );
+export const sha1Hex = async (bytes: Uint8Array) =>
+  Array.from(await sha1(bytes), (byte) =>
+    byte.toString(16).padStart(2, "0")
+  ).join("");
 
-const canvasPng = (draw: (canvas: HTMLCanvasElement) => void) => {
+const pngBytes = async (canvas: HTMLCanvasElement) => {
+  const { promise, resolve } = Promise.withResolvers<Blob | null>();
+  canvas.toBlob(resolve, "image/png");
+  const blob = await promise;
+
+  return blob && new Uint8Array(await blob.arrayBuffer());
+};
+
+const canvasPng = async (draw: (canvas: HTMLCanvasElement) => void) => {
   const canvas = document.createElement("canvas");
   draw(canvas);
 
-  return dataUriBytes(canvas.toDataURL("image/png"));
+  return await pngBytes(canvas);
 };
 
 const loadImage = async (src: string) => {
@@ -153,7 +172,7 @@ export const decodable = async (bytes: Uint8Array, type: string) => {
 
   const image = await loadImage(`data:${mime};base64,${toBase64(bytes)}`);
 
-  return canvasPng((canvas) => {
+  return await canvasPng((canvas) => {
     canvas.width = Math.ceil((image.naturalWidth || 300) * REDRAW_SCALE);
     canvas.height = Math.ceil((image.naturalHeight || 150) * REDRAW_SCALE);
     canvas
@@ -163,6 +182,12 @@ export const decodable = async (bytes: Uint8Array, type: string) => {
 };
 
 const dataUriType = (uri: string) => uri.slice(5, uri.indexOf(","));
+
+/** An image file as it was fetched, and the MIME type it came with. */
+export interface FetchedImage {
+  readonly bytes: Uint8Array;
+  readonly type: string;
+}
 
 /** How long an image may take to download before it is left out, in milliseconds. */
 export const IMAGE_TIMEOUT_MS = 10_000;
@@ -185,8 +210,13 @@ const fetchedImage = async (url: string, timeoutMs: number) => {
   return {
     bytes: new Uint8Array(await response.arrayBuffer()),
     type: response.headers.get("content-type") ?? "",
-  };
+  } satisfies FetchedImage;
 };
+
+/**
+ * The bytes of the image file at a URL, as FigCraft decodes them; `null` when there are none.
+ */
+export type FileBytes = (url: string) => Promise<Uint8Array | null>;
 
 /**
  * Fetched without credentials; a cross-origin image without CORS fails. A slow or hanging host
@@ -204,13 +234,15 @@ export const urlSource =
     return image && (await decodable(image.bytes, image.type));
   };
 
+const readUrl = async (url: string) => await urlSource(url)();
+
 /**
- * A box of `color` cut to the shape of the mask image at `url`, as a PNG at twice the box's size:
+ * A box of `color` cut to the shape of the mask image, as a PNG at twice the box's size:
  * how the browser draws an element painted only by its background colour through `mask-image`,
  * as pages draw icons (`mask: url(menu.svg)` on a coloured `<span>`). The
  * mask's alpha decides what shows, and an SVG mask scales as a vector to where `place` puts it.
  *
- * @param url - The mask image's URL, `data:` URIs too.
+ * @param file - The mask image's file, as {@link ImageStore.fetched} reads it.
  * @param color - The colour that shows through it.
  * @param box - The element's size.
  * @param place - Where the mask is drawn in the box, given its own size (`null` without one).
@@ -218,13 +250,13 @@ export const urlSource =
  */
 export const maskedColorSource =
   (
-    url: string,
+    file: Promise<FetchedImage | null>,
     color: Rgba,
     box: Size,
     place: (natural: Size | null) => Rect
   ) =>
   async () => {
-    const fetched = await fetchedImage(url, IMAGE_TIMEOUT_MS);
+    const fetched = await file;
 
     if (fetched === null || box.w <= 0 || box.h <= 0) {
       return null;
@@ -247,7 +279,7 @@ export const maskedColorSource =
         : null
     );
 
-    return canvasPng((canvas) => {
+    return await canvasPng((canvas) => {
       canvas.width = Math.ceil(box.w * MASK_SCALE);
       canvas.height = Math.ceil(box.h * MASK_SCALE);
       const context = canvas.getContext("2d");
@@ -269,13 +301,13 @@ export const maskedColorSource =
     });
   };
 
-const decodedOnPage = (image: HTMLImageElement) => {
+const decodedOnPage = async (image: HTMLImageElement) => {
   if (!image.complete || image.naturalWidth <= 0) {
     return null;
   }
 
   try {
-    return canvasPng((canvas) => {
+    return await canvasPng((canvas) => {
       canvas.width = image.naturalWidth;
       canvas.height = image.naturalHeight;
       canvas.getContext("2d")?.drawImage(image, 0, 0);
@@ -286,33 +318,66 @@ const decodedOnPage = (image: HTMLImageElement) => {
 };
 
 /**
- * The image as decoded on the page, else (not loaded yet, or cross-origin, which taints the canvas)
- * fetched from its source.
+ * How long the file of an `<img>` the page shows may take to come back before the image is drawn
+ * into a PNG instead: the page just loaded that file, so the browser hands it over from its
+ * cache in a few milliseconds, and a host that has to be asked again is not waited for.
+ */
+export const SHOWN_FILE_MS = 250;
+
+const within = async <T>(value: Promise<T>, ms: number) => {
+  const { promise: timeout, resolve } = Promise.withResolvers<undefined>();
+
+  const timer = setTimeout(() => {
+    resolve(undefined);
+  }, ms);
+
+  const first = await Promise.race([value, timeout]);
+
+  clearTimeout(timer);
+
+  return first;
+};
+
+/**
+ * The image as the page loaded it: its file, which FigCraft decodes as it is, so a photo stays
+ * the JPEG it was instead of a PNG several times its size; else the image drawn by the browser
+ * into a PNG (a file the browser knows but FigCraft doesn't, or one its host won't hand over
+ * again), else fetched from its source (an image still loading, or cross-origin, which taints
+ * the canvas).
  *
  * @param image - An `<img>` of the page.
+ * @param fileAt - Reads the bytes of the file at a URL.
  * @returns A source for its bytes.
  */
-export const imageElementSource = (image: HTMLImageElement) => async () => {
-  const decoded = decodedOnPage(image);
+export const imageElementSource =
+  (image: HTMLImageElement, fileAt: FileBytes = readUrl) =>
+  async () => {
+    const src = image.currentSrc || image.src;
+    const file = src === "" ? null : fileAt(src).catch(() => null);
+    const shown = file && (await within(file, SHOWN_FILE_MS));
 
-  if (decoded !== null) {
-    return decoded;
-  }
+    if (shown && isRasterImage(shown)) {
+      return shown;
+    }
 
-  const src = image.currentSrc || image.src;
+    const decoded = await decodedOnPage(image);
 
-  return src === "" ? null : await urlSource(src)();
-};
+    if (decoded !== null) {
+      return decoded;
+    }
+
+    return file ? await file : null;
+  };
 
 const HAVE_CURRENT_DATA = 2;
 
-const videoFrame = (video: HTMLVideoElement) => {
+const videoFrame = async (video: HTMLVideoElement) => {
   if (video.readyState < HAVE_CURRENT_DATA || video.videoWidth <= 0) {
     return null;
   }
 
   try {
-    return canvasPng((canvas) => {
+    return await canvasPng((canvas) => {
       canvas.width = video.videoWidth;
       canvas.height = video.videoHeight;
       canvas.getContext("2d")?.drawImage(video, 0, 0);
@@ -327,17 +392,20 @@ const videoFrame = (video: HTMLVideoElement) => {
  * canvas) its poster, fetched from its source.
  *
  * @param video - A video of the page.
+ * @param fileAt - Reads the bytes of the file at a URL.
  * @returns A source for its bytes.
  */
-export const videoSource = (video: HTMLVideoElement) => async () => {
-  const frame = videoFrame(video);
+export const videoSource =
+  (video: HTMLVideoElement, fileAt: FileBytes = readUrl) =>
+  async () => {
+    const frame = await videoFrame(video);
 
-  if (frame !== null) {
-    return frame;
-  }
+    if (frame !== null) {
+      return frame;
+    }
 
-  return video.poster === "" ? null : await urlSource(video.poster)();
-};
+    return video.poster === "" ? null : await fileAt(video.poster);
+  };
 
 const isBlank = (canvas: HTMLCanvasElement) => {
   if (canvas.width === 0 || canvas.height === 0) {
@@ -373,8 +441,8 @@ const isBlank = (canvas: HTMLCanvasElement) => {
  * @param canvas - A canvas of the page.
  * @returns A source for its PNG bytes.
  */
-export const canvasSource = (canvas: HTMLCanvasElement) => () =>
-  isBlank(canvas) ? null : dataUriBytes(canvas.toDataURL("image/png"));
+export const canvasSource = (canvas: HTMLCanvasElement) => async () =>
+  isBlank(canvas) ? null : await pngBytes(canvas);
 
 const utf8Base64 = (text: string) => {
   let binary = "";
@@ -710,7 +778,7 @@ export const inlineSvgSource =
       `data:image/svg+xml;base64,${utf8Base64(markup)}`
     );
 
-    return canvasPng((canvas) => {
+    return await canvasPng((canvas) => {
       canvas.width = Math.ceil(box.width * SVG_SCALE);
       canvas.height = Math.ceil(box.height * SVG_SCALE);
       canvas
@@ -722,6 +790,44 @@ export const inlineSvgSource =
 /** The images a capture's paints use, once each, keyed by their SHA-1. */
 export class ImageStore {
   readonly #images = new Map<string, ArchiveImage>();
+  readonly #fetches = new Map<string, Promise<FetchedImage | null>>();
+  readonly #files = new Map<string, Promise<Uint8Array | null>>();
+
+  /**
+   * The file at `url` as it was fetched, downloaded once per capture however many layers use it.
+   *
+   * @param url - The image's URL, `data:` URIs too.
+   * @returns The file and its MIME type, `null` when the host answers with an error.
+   */
+  async fetched(url: string) {
+    let fetch = this.#fetches.get(url);
+
+    if (fetch === undefined) {
+      fetch = fetchedImage(url, IMAGE_TIMEOUT_MS);
+      this.#fetches.set(url, fetch);
+    }
+
+    return await fetch;
+  }
+
+  /**
+   * The bytes of the image file at `url` as FigCraft decodes them, read once per capture.
+   *
+   * @param url - The image's URL, `data:` URIs too.
+   * @returns The bytes, `null` when there are none.
+   */
+  readonly file: FileBytes = async (url) => {
+    let file = this.#files.get(url);
+
+    if (file === undefined) {
+      file = this.fetched(url).then(
+        async (image) => image && (await decodable(image.bytes, image.type))
+      );
+      this.#files.set(url, file);
+    }
+
+    return await file;
+  };
 
   /**
    * An image paint for what `source` reads, or `null` when it reads nothing.
@@ -738,7 +844,7 @@ export class ImageStore {
         return null;
       }
 
-      const hex = sha1Hex(bytes);
+      const hex = await sha1Hex(bytes);
 
       if (!this.#images.has(hex)) {
         this.#images.set(hex, { hex, bytes });

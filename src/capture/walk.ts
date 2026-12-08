@@ -40,7 +40,6 @@ import {
   maskedColorSource,
   naturalSize,
   standaloneSvgElement,
-  urlSource,
   videoSource,
 } from "@/src/capture/images";
 import { inlineItems, inlineRuns } from "@/src/capture/inline";
@@ -864,7 +863,10 @@ class Walker {
     size: Size,
     layer: number
   ) {
-    const paint = await this.images.paint(urlSource(url), "STRETCH");
+    const paint = await this.images.paint(
+      async () => await this.images.file(url),
+      "STRETCH"
+    );
 
     if (!paint) {
       this.#warnings.push(IMAGE_LEFT_OUT);
@@ -902,8 +904,11 @@ class Walker {
 
     if (background && mask !== null) {
       const paint = await this.images.paint(
-        maskedColorSource(mask.url, background, size, (natural) =>
-          imageRect(mask.size, mask.position, size, natural)
+        maskedColorSource(
+          this.images.fetched(mask.url),
+          background,
+          size,
+          (natural) => imageRect(mask.size, mask.position, size, natural)
         ),
         "STRETCH"
       );
@@ -1047,7 +1052,11 @@ class Walker {
 
   async contentPaint(el: Element, style: CSSStyleDeclaration) {
     if (isImage(el)) {
-      const paint = await this.objectPaint(el, imageElementSource(el), style);
+      const paint = await this.objectPaint(
+        el,
+        imageElementSource(el, this.images.file),
+        style
+      );
 
       if (!paint) {
         this.#warnings.push(IMAGE_LEFT_OUT);
@@ -1067,7 +1076,11 @@ class Walker {
     }
 
     if (isVideo(el)) {
-      const paint = await this.objectPaint(el, videoSource(el), style);
+      const paint = await this.objectPaint(
+        el,
+        videoSource(el, this.images.file),
+        style
+      );
 
       if (!paint && (el.poster !== "" || el.readyState > 0)) {
         this.#warnings.push(IMAGE_LEFT_OUT);
