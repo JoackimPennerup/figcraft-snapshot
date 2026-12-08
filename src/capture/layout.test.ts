@@ -3,6 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { gridSpan, layoutOf, markFlow } from "@/src/capture/layout";
 import type { LayoutStyle } from "@/src/capture/layout";
 import { snapNode } from "@/src/capture/model";
+import type { FlexLayout } from "@/src/capture/model";
 
 const style = (fields: Partial<LayoutStyle>) => ({
   display: "block",
@@ -24,6 +25,18 @@ const style = (fields: Partial<LayoutStyle>) => ({
   flexWrap: "nowrap",
   ...fields,
 });
+
+const WRAPPING_ROW = {
+  mode: "HORIZONTAL",
+  gap: 8,
+  crossGap: 8,
+  padding: [0, 0, 0, 0],
+  mainAlign: "MIN",
+  crossAlign: "MIN",
+  stretchChildren: false,
+  wrap: true,
+  hug: false,
+} satisfies FlexLayout;
 
 describe(layoutOf, () => {
   it("reads a subgrid axis as the parent's tracks, resolved once its place is known", () => {
@@ -232,6 +245,61 @@ describe(markFlow, () => {
     expect(holder?.children).toStrictEqual([
       { ...text, x: 12, y: 10, flow: false, gridAnchor: null },
     ]);
+  });
+
+  it("starts a growing child of a wrapping row on the line the page put it on", () => {
+    // GIVEN a wrapping row whose header fills the first line and whose growing content wraps below
+    const content = snapNode({ name: "content", y: 69, w: 1280, grow: true });
+
+    const root = snapNode({
+      layout: { ...WRAPPING_ROW, gap: 0, crossGap: 0 },
+      children: [snapNode({ name: "header", w: 1280, h: 69 }), content],
+    });
+
+    // WHEN marking the flow
+    markFlow(root, null);
+
+    // THEN the content can't shrink below the line, a hair under its width
+    expect(content.limits).toStrictEqual({
+      minW: 1279.99,
+      maxW: null,
+      minH: null,
+      maxH: null,
+    });
+  });
+
+  it("narrows the children of a wrapping row by a hair so a full line stays one line", () => {
+    // GIVEN a wrapping row of a 100px button and a text
+    const button = snapNode({ name: "button", w: 100, h: 28 });
+    const text = snapNode({ kind: "TEXT", name: "label", x: 108, w: 40 });
+
+    const root = snapNode({
+      layout: WRAPPING_ROW,
+      children: [button, text],
+    });
+
+    // WHEN marking the flow
+    markFlow(root, null);
+
+    // THEN the button is a hundredth of a pixel narrower and the text, measured by FigCraft, is not
+    expect(button).toMatchObject({ w: 99.99, h: 28 });
+    expect(text.w).toBe(40);
+  });
+
+  it("leaves the children of a row that doesn't wrap their sizes", () => {
+    // GIVEN a row that doesn't wrap, with a growing child
+    const child = snapNode({ name: "child", w: 100, grow: true });
+
+    const root = snapNode({
+      layout: { ...WRAPPING_ROW, wrap: false },
+      children: [child],
+    });
+
+    // WHEN marking the flow
+    markFlow(root, null);
+
+    // THEN the child keeps its width and has no limits
+    expect(child).toMatchObject({ w: 100, limits: null });
   });
 
   it("resolves a subgrid's rows to the parent tracks it spans", () => {

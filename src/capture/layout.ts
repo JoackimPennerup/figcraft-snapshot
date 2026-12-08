@@ -6,6 +6,7 @@ import type {
   Layout,
   MainAlign,
   Padding,
+  SizeLimits,
   SnapNode,
   TrackSpan,
 } from "@/src/capture/model";
@@ -339,6 +340,39 @@ const inCell = (child: SnapNode, layout: Layout | null) => {
   });
 };
 
+const NO_LIMITS: SizeLimits = {
+  minW: null,
+  maxW: null,
+  minH: null,
+  maxH: null,
+};
+
+const LINE_SLACK_PX = 0.01;
+
+const keepLine = (child: SnapNode, layout: Layout | null) => {
+  if (
+    layout === null ||
+    layout.mode === "GRID" ||
+    !layout.wrap ||
+    layout.hug ||
+    !child.flow
+  ) {
+    return;
+  }
+
+  const horizontal = layout.mode === "HORIZONTAL";
+  const main = Math.max(0, (horizontal ? child.w : child.h) - LINE_SLACK_PX);
+
+  if (child.grow) {
+    const limits = child.limits ?? NO_LIMITS;
+    child.limits = horizontal
+      ? { ...limits, minW: Math.max(limits.minW ?? 0, main) }
+      : { ...limits, minH: Math.max(limits.minH ?? 0, main) };
+  } else if (child.kind !== "TEXT") {
+    child[horizontal ? "w" : "h"] = main;
+  }
+};
+
 /**
  * Mark which layers flow in their parent's auto layout, and anchor grid children to tracks. A
  * subgrid then takes the parent grid's tracks it spans, its own padding taken off the end tracks
@@ -349,6 +383,14 @@ const inCell = (child: SnapNode, layout: Layout | null) => {
  * cell (a padded cell whose text became the layer, `align-self: center`, a margin) goes in a
  * transparent holder frame the size of its cells, which keeps it where it was.
  *
+ * FigCraft breaks a wrapping flow's lines counting a child that fills the main axis at its minimum
+ * size, 0 unless set, where CSS counts its own size. So a growing child of a wrapping flow gets its
+ * measured size as its minimum, and starts the line the page started it on. And it breaks a line
+ * that overshoots by a millionth of a pixel, less than the file's 32-bit floats round a line the
+ * page filled exactly by, so each child of a wrapping flow (but text, which FigCraft measures
+ * itself) is a hundredth of a pixel narrower along the flow.
+ *
+
  * @param node - The layer, changed in place with all its descendants.
  * @param parentLayout - Its parent's auto layout, `null` for none.
  */
@@ -378,6 +420,7 @@ export const markFlow = (node: SnapNode, parentLayout: Layout | null) => {
 
   node.children = node.children.map((child) => {
     markFlow(child, node.layout);
+    keepLine(child, node.layout);
 
     return inCell(child, node.layout);
   });
