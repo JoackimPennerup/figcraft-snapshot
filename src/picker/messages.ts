@@ -1,3 +1,5 @@
+import type { FigmaCopy } from "@/src/canvas/figma";
+
 /**
  * Whether the user agent is an Apple platform, where shortcuts use ⌘ instead of Ctrl.
  *
@@ -126,3 +128,61 @@ export const FRAME_PICKING_MESSAGE =
 
 /** The bar when another site's iframe never answered, so nothing could be picked inside it. */
 export const FRAME_SILENT_MESSAGE = "Couldn't pick inside this iframe";
+
+const selectAllShortcut = (userAgent: string) =>
+  isApple(userAgent) ? "⌘A" : "Ctrl+A";
+
+const copyShortcut = (userAgent: string) =>
+  isApple(userAgent) ? "⌘C" : "Ctrl+C";
+
+/**
+ * The bar's message once Figma's own copy of the page ran, or what to do instead when it couldn't:
+ * the `figma` global is missing on view-only files and now and then elsewhere, and the browser
+ * may refuse the copy.
+ *
+ * @param copy - How Figma's copy went.
+ * @param userAgent - The browser's user agent string, for the shortcuts.
+ * @returns The message for the bar.
+ */
+export const figmaCopiedMessage = (copy: FigmaCopy, userAgent: string) => {
+  switch (copy) {
+    case "copied": {
+      return `Canvas copied — press ${pasteShortcut(userAgent)} in FigCraft`;
+    }
+
+    case "empty": {
+      return "This Figma page has no layers to copy";
+    }
+
+    case "no-api":
+    case "refused": {
+      return `Couldn't run Figma's copy — press ${selectAllShortcut(userAgent)} then ${copyShortcut(userAgent)} in Figma, and ${pasteShortcut(userAgent)} in FigCraft`;
+    }
+
+    default: {
+      return copy satisfies never;
+    }
+  }
+};
+
+const framesCount = (frames: number) =>
+  frames === 1 ? "1 frame" : `${frames} frames`;
+
+/**
+ * The bar's message once a canvas's frames are on the clipboard, with what was left out like
+ * `copiedMessage`.
+ *
+ * @param frames - How many frames it holds.
+ * @param warnings - What the copy left out, one per kind.
+ * @param userAgent - The browser's user agent string, for the paste shortcut.
+ * @returns The message for the bar.
+ */
+export const canvasCopiedMessage = (
+  frames: number,
+  warnings: readonly string[],
+  userAgent: string
+) =>
+  withWarnings(
+    `Canvas copied, ${framesCount(frames)} — press ${pasteShortcut(userAgent)} in FigCraft`,
+    warnings
+  );

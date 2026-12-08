@@ -1,9 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
 
 import {
+  canvasCopiedMessage,
   copiedMessage,
   crawlingMessage,
   failedMessage,
+  figmaCopiedMessage,
   pasteShortcut,
   pressToCopyMessage,
   siteCopiedMessage,
@@ -144,5 +146,44 @@ describe(pressToCopyMessage, () => {
     expect(message).toBe(
       "12 pages ready · press Enter to copy · Esc to drop them"
     );
+  });
+});
+
+describe(figmaCopiedMessage, () => {
+  it("says to paste, or how to copy by hand when Figma's copy couldn't run", () => {
+    // GIVEN each way Figma's copy can go
+    const copies = ["copied", "empty", "no-api", "refused"] as const;
+
+    // WHEN writing the message for each on a Mac
+    const messages = copies.map((copy) => figmaCopiedMessage(copy, MAC));
+
+    // THEN each says what happened and what to do
+    expect(messages).toStrictEqual([
+      "Canvas copied — press ⌘V in FigCraft",
+      "This Figma page has no layers to copy",
+      "Couldn't run Figma's copy — press ⌘A then ⌘C in Figma, and ⌘V in FigCraft",
+      "Couldn't run Figma's copy — press ⌘A then ⌘C in Figma, and ⌘V in FigCraft",
+    ]);
+  });
+});
+
+describe(canvasCopiedMessage, () => {
+  it("counts the frames and what was left out", () => {
+    // GIVEN one frame without warnings and three with one
+    const copies = [
+      { frames: 1, warnings: [] },
+      { frames: 3, warnings: ["videos were left out"] },
+    ];
+
+    // WHEN writing the message for each on Windows
+    const messages = copies.map(({ frames, warnings }) =>
+      canvasCopiedMessage(frames, warnings, WINDOWS)
+    );
+
+    // THEN each counts its frames
+    expect(messages).toStrictEqual([
+      "Canvas copied, 1 frame — press Ctrl+V in FigCraft",
+      "Canvas copied, 3 frames — press Ctrl+V in FigCraft · videos were left out",
+    ]);
   });
 });
