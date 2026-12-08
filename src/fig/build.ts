@@ -102,10 +102,53 @@ export interface NamedCapture {
   readonly capture: Capture;
 }
 
+/** A captured layer placed at the top level of a `.fig` file. */
+export interface PlacedCapture extends NamedCapture {
+  readonly x: number;
+  readonly y: number;
+}
+
 /**
- * A `.fig` file holding several captured pages, side by side on one page: FigCraft pastes every
- * top-level layer, where they sit, so they paste as a row. Each page keeps its name; an image
- * several pages use is stored once.
+ * A `.fig` file holding several captures as top-level layers on one page, each at its place:
+ * FigCraft pastes every top-level layer where it sits. Each keeps its name; an image several use
+ * is stored once.
+ *
+ * @param layers - The captures and where each goes.
+ * @param warnings - What was left out beyond what the captures' own warnings say.
+ * @param name - The file and page name.
+ * @returns The `.fig` file and every warning, once each.
+ */
+export const buildFigFromLayers = async (
+  layers: readonly PlacedCapture[],
+  warnings: readonly string[],
+  name: string
+) => {
+  const roots = layers.map(({ name: layerName, capture, x, y }) => ({
+    ...capture.root,
+    name: layerName,
+    x,
+    y,
+  }));
+
+  const images = new Map<string, ArchiveImage>();
+
+  for (const { capture } of layers) {
+    for (const image of capture.images.values()) {
+      images.set(image.hex, image);
+    }
+  }
+
+  const all = new Set([
+    ...layers.flatMap(({ capture }) => capture.warnings),
+    ...warnings,
+  ]);
+
+  return await figFile(roots, images.values(), [...all], name);
+};
+
+/**
+ * A `.fig` file holding several captured pages, side by side on one page, so they paste as a
+ * row.
  *
  * @param pages - The pages, left to right.
  * @param warnings - What was left out beyond what the pages' own captures say.
@@ -122,25 +165,9 @@ export const buildFigFromPages = async (
     PAGE_GAP
   );
 
-  const roots = pages.map(({ name: pageName, capture }, i) => ({
-    ...capture.root,
-    name: pageName,
-    x: xs[i] ?? 0,
-    y: 0,
-  }));
-
-  const images = new Map<string, ArchiveImage>();
-
-  for (const { capture } of pages) {
-    for (const image of capture.images.values()) {
-      images.set(image.hex, image);
-    }
-  }
-
-  const all = new Set([
-    ...pages.flatMap(({ capture }) => capture.warnings),
-    ...warnings,
-  ]);
-
-  return await figFile(roots, images.values(), [...all], name);
+  return await buildFigFromLayers(
+    pages.map((page, i) => ({ ...page, x: xs[i] ?? 0, y: 0 })),
+    warnings,
+    name
+  );
 };
