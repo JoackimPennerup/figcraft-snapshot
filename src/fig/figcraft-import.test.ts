@@ -62,6 +62,8 @@ const imported = async (
   return {
     warnings,
     layer: (name: string) => layers.find((layer) => layer.name === name),
+    layersNamed: (name: string) =>
+      layers.filter((layer) => layer.name === name),
   };
 };
 
@@ -190,6 +192,36 @@ describe.skipIf(FIG_IMPORT === "")("FigCraft's import", () => {
     expect(layer("grid")).toMatchObject({ layout: { mode: "grid" } });
     expect(layer("a")).toMatchObject({ child_layout: { grid_column: 0 } });
     expect(layer("b")).toMatchObject({ child_layout: { grid_column: 1 } });
+  });
+
+  it("keeps a grid child where the page put it inside its cell", async () => {
+    // GIVEN a one-row grid whose first cell's text sits 12px in and 10px down, as a padded cell
+    const root = snapNode({
+      name: "row",
+      w: 830,
+      h: 40,
+      layout: {
+        mode: "GRID",
+        gap: 0,
+        crossGap: 0,
+        padding: [0, 0, 0, 0],
+        cols: [686, 144],
+        rows: [40],
+      },
+      children: [
+        snapNode({ name: "label", x: 12, y: 10, w: 120, h: 20 }),
+        snapNode({ name: "value", x: 686, w: 144, h: 40 }),
+      ],
+    });
+
+    // WHEN FigCraft imports it
+    const { layersNamed } = await imported(root);
+
+    // THEN a holder fills the first cell and the label stays 12px in and 10px down inside it
+    expect(layersNamed("label")).toMatchObject([
+      { width: 686, height: 40, child_layout: { grid_column: 0 } },
+      { width: 120, height: 20, transform: [1, 0, 0, 1, 12, 10] },
+    ]);
   });
 
   it("keeps text, its font, its runs and its links", async () => {

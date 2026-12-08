@@ -1,3 +1,4 @@
+import { snapNode } from "@/src/capture/model";
 import type {
   CrossAlign,
   FlexLayout,
@@ -276,11 +277,77 @@ const resolveSubgrid = (node: SnapNode, parentLayout: GridLayout) => {
   };
 };
 
+const IN_CELL_PX = 0.5;
+
+const cellRange = (
+  sizes: readonly number[],
+  gap: number,
+  start: number,
+  { index, span }: TrackSpan
+) => {
+  const covered = sizes.slice(index, index + span);
+
+  if (covered.length === 0) {
+    return null;
+  }
+
+  const from = sizes
+    .slice(0, index)
+    .reduce((at, size) => at + size + gap, start);
+
+  const size =
+    covered.reduce((sum, track) => sum + track, 0) + gap * (covered.length - 1);
+
+  return { from, size };
+};
+
+const inCell = (child: SnapNode, layout: Layout | null) => {
+  const anchor = child.gridAnchor;
+
+  if (layout?.mode !== "GRID" || anchor === null) {
+    return child;
+  }
+
+  const { 0: top, 3: left } = layout.padding;
+  const col = cellRange(layout.cols, layout.gap, left, anchor.col);
+  const row = cellRange(layout.rows, layout.crossGap, top, anchor.row);
+
+  if (
+    col === null ||
+    row === null ||
+    (Math.abs(child.x - col.from) <= IN_CELL_PX &&
+      Math.abs(child.y - row.from) <= IN_CELL_PX)
+  ) {
+    return child;
+  }
+
+  child.x -= col.from;
+  child.y -= row.from;
+  child.flow = false;
+  child.gridAnchor = null;
+
+  return snapNode({
+    name: child.name,
+    x: col.from,
+    y: row.from,
+    w: col.size,
+    h: row.size,
+    flow: true,
+    gridAnchor: anchor,
+    paintOrder: child.paintOrder,
+    children: [child],
+  });
+};
+
 /**
  * Mark which layers flow in their parent's auto layout, and anchor grid children to tracks. A
  * subgrid then takes the parent grid's tracks it spans, its own padding taken off the end tracks
  * where the spec puts it; without a place (a subgrid picked as the whole capture) its tracks stay
  * empty.
+ *
+ * FigCraft puts a grid child at its cell's top left corner, so one the page put elsewhere in its
+ * cell (a padded cell whose text became the layer, `align-self: center`, a margin) goes in a
+ * transparent holder frame the size of its cells, which keeps it where it was.
  *
  * @param node - The layer, changed in place with all its descendants.
  * @param parentLayout - Its parent's auto layout, `null` for none.
@@ -309,7 +376,9 @@ export const markFlow = (node: SnapNode, parentLayout: Layout | null) => {
     resolveSubgrid(node, parentLayout);
   }
 
-  for (const child of node.children) {
+  node.children = node.children.map((child) => {
     markFlow(child, node.layout);
-  }
+
+    return inCell(child, node.layout);
+  });
 };

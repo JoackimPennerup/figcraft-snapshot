@@ -192,6 +192,48 @@ describe(markFlow, () => {
     ]);
   });
 
+  it("holds a grid child placed inside its cell in a frame the size of the cell", () => {
+    // GIVEN a one-row grid whose second cell's padded text became the layer, 12px in and 10px down
+    const text = snapNode({
+      kind: "TEXT",
+      name: "label",
+      x: 698,
+      y: 10,
+      w: 120,
+      h: 20,
+    });
+
+    const root = snapNode({
+      layout: {
+        mode: "GRID",
+        gap: 0,
+        crossGap: 0,
+        padding: [0, 0, 0, 0],
+        cols: [686, 144],
+        rows: [40],
+      },
+      children: [text],
+    });
+
+    // WHEN marking the flow
+    markFlow(root, null);
+
+    // THEN a holder fills the cell in its place, with the text where the page drew it
+    const [holder] = root.children;
+    expect(holder).toMatchObject({
+      kind: "FRAME",
+      x: 686,
+      y: 0,
+      w: 144,
+      h: 40,
+      flow: true,
+      gridAnchor: { col: { index: 1, span: 1 }, row: { index: 0, span: 1 } },
+    });
+    expect(holder?.children).toStrictEqual([
+      { ...text, x: 12, y: 10, flow: false, gridAnchor: null },
+    ]);
+  });
+
   it("resolves a subgrid's rows to the parent tracks it spans", () => {
     // GIVEN a 2-track row grid whose card spans both tracks and lays its rows out as a subgrid
     const root = snapNode({
