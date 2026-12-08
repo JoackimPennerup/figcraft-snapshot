@@ -1,8 +1,8 @@
 name: Release
 
 # Run by hand (Actions → Release → Run workflow), not on every push to main: once to open or update
-# the release PR, and again after merging it to tag the release, attach the zips and submit to the
-# Chrome Web Store.
+# the release PR, and again after merging it to tag the release, attach the zips, submit to the
+# Chrome Web Store and Firefox Add-ons.
 on:
   workflow_dispatch:
 
@@ -26,7 +26,9 @@ jobs:
 
   # A release made with GITHUB_TOKEN doesn't trigger other workflows, so the zips are built here.
   # Then the Chrome zip goes to the Chrome Web Store (API v2, with a service account), submitted for
-  # review and published once approved. Without the service account secrets, that step is skipped.
+  # review and published once approved, and the Firefox zip with its sources goes to Add-ons.mozilla.org
+  # (AMO needs the source of a minified extension for review). Either store step is skipped without
+  # its secrets.
   zip:
     needs: release-please
     if: needs.release-please.outputs.release_created == 'true'
@@ -36,6 +38,9 @@ jobs:
       CHROME_EXTENSION_ID: ceccdbmgbhehpcnkmnkgaccibcdefhei
       CHROME_PUBLISHER_ID: ${{ secrets.CHROME_PUBLISHER_ID }}
       CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL: ${{ secrets.CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL }}
+      FIREFOX_EXTENSION_ID: figcraft-snapshot@joaosantos99.github.io
+      FIREFOX_JWT_ISSUER: ${{ secrets.FIREFOX_JWT_ISSUER }}
+      FIREFOX_JWT_SECRET: ${{ secrets.FIREFOX_JWT_SECRET }}
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
@@ -43,7 +48,7 @@ jobs:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
       - run: bun run zip
-      - run: bun run zip:firefox
+      - run: bun run zip:firefox -- --sources
       - run: gh release upload "$TAG" .output/*.zip
         env:
           GH_TOKEN: ${{ github.token }}
@@ -56,3 +61,10 @@ jobs:
             bunx wxt submit --chrome-zip ".output/figcraft-snapshot-$(jq -r .version package.json)-chrome.zip"
         env:
           PRIVATE_KEY: ${{ secrets.CHROME_SERVICE_ACCOUNT_PRIVATE_KEY }}
+      # The issuer is the AMO API key, the secret the AMO API secret (both from the AMO API keys page).
+      - name: Submit to Firefox Add-ons
+        if: env.FIREFOX_JWT_ISSUER != ''
+        run: |
+          bunx wxt submit \
+            --firefox-zip ".output/figcraft-snapshot-$(jq -r .version package.json)-firefox.zip" \
+            --firefox-sources-zip ".output/figcraft-snapshot-$(jq -r .version package.json)-sources.zip"
