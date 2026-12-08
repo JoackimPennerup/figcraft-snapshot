@@ -25,6 +25,7 @@
   <a href="#install">Install</a> ·
   <a href="#use-it">Use it</a> ·
   <a href="#permissions-and-privacy">Permissions</a> ·
+  <a href="#troubleshooting">Troubleshooting</a> ·
   <a href="#known-limits">Known limits</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#development">Development</a>
@@ -59,7 +60,7 @@
     </td>
     <td width="25%" valign="top">
       <h3>🔒 Nothing runs until you ask</h3>
-      No host permissions, no content scripts on page load, no remote code, no network calls. The extension only acts on the tab you click it on.
+      No content scripts on page load, no remote code, no tracking, nothing sent anywhere. The extension acts only on the tab you click it on, and asks for more access only when a copy or agents need it.
     </td>
   </tr>
 </table>
@@ -134,6 +135,14 @@ Install it from [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon
 
 Safari only runs extensions that ship inside an app from the App Store, and FigCraft Snapshot isn't there yet. To try it now, build it yourself and add it from Safari's **Develop** menu — see [Development](#development) and [AGENTS.md](AGENTS.md#safari).
 
+### Browser support
+
+| Browser | Version | Not available |
+| --- | --- | --- |
+| Chrome, Edge, Brave, Arc, Vivaldi and other Chromium browsers | Current | — |
+| Firefox | 140 or later | — |
+| Safari (macOS) | 17.4 or later | AI agents. Iframes from other sites only once you allow other websites in Safari Settings → Extensions → FigCraft Snapshot → Edit Websites: the **Allow** button can't ask there |
+
 ## Use it
 
 1. Open the page you want and click the toolbar icon, or press <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>S</kbd>.
@@ -151,7 +160,7 @@ Safari only runs extensions that ship inside an app from the App Store, and FigC
 | <kbd>⌘</kbd> <kbd>↵</kbd> / <kbd>Ctrl</kbd> <kbd>↵</kbd> | Capture the whole page |
 | <kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>↵</kbd> / <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>↵</kbd> | Copy the whole site, up to 50 pages (<kbd>Esc</kbd> stops it and keeps what it has) |
 | <kbd>Esc</kbd> | Cancel |
-| <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>S</kbd> | Open or close the picker (change it at `chrome://extensions/shortcuts`) |
+| <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>S</kbd> | Open or close the picker (change it at `chrome://extensions/shortcuts`, or in Firefox at `about:addons` → ⚙ → **Manage Extension Shortcuts**) |
 
 While it captures, the bar at the bottom of the page says what's happening. When it's done, it tells you what it left out, if anything: one kind by name, several as a count.
 
@@ -172,7 +181,7 @@ AI agents such as Claude Code can capture pages from your browser through an MCP
 | `capture_site` | The whole site from a tab, up to 50 pages |
 | `capture_canvas` | Every frame of a canvas drawn as HTML (Paper), from one frame's selector |
 
-Each capture is saved as a `.fig` file, which the tool returns the path of. macOS and Linux, in Chrome, Chromium, Brave, Edge, Vivaldi, Arc and Firefox; not Safari or Windows yet.
+Each capture is saved as a `.fig` file, in a `figcraft-snapshot` folder in your system's temp folder unless the agent passes a `path`, and the tool returns where. Open the file in FigCraft, or let an agent that also drives FigCraft add its layers to the file you have open. Captures of tabs in the background run slower, since the browser throttles their timers. macOS and Linux, in Chrome, Chromium, Brave, Edge, Vivaldi, Arc and Firefox; not Safari or Windows yet.
 
 ## Permissions and privacy
 
@@ -183,9 +192,21 @@ Each capture is saved as a `.fig` file, which the tool returns the path of. macO
 | `<all_urls>` (optional) | Read iframes from other sites. Asked for only when a capture meets one, through an **Allow** button on the picker's bar. Without it, the copy goes ahead without those iframes. Agent access asks for it too, to capture any tab |
 | `nativeMessaging` (optional) | Talk to the agent binary on your computer. Asked for only when you turn on agent access in the options |
 
-The extension has no background activity on the pages you visit, makes no network requests of its own and sends nothing anywhere: a snapshot goes from the page to your clipboard and nowhere else. With agent access on, agents you've connected can list your tabs and capture any page you can open, signed in as you; captures go to files on your computer through the agent binary, never over the network. It reads images the page already loaded, and leaves out cross-origin images the browser won't let it read.
+The extension has no background activity on the pages you visit and sends nothing anywhere: a snapshot goes from the page to your clipboard and nowhere else. It downloads only what the page itself shows, usually straight from the browser's cache: the page's images and SVGs, without your cookies, and leaving out cross-origin images the browser won't let it read. A site copy also loads each page of the site, and downloads the ones that refuse to be shown in a frame. With agent access on, agents you've connected can list your tabs and capture any page you can open, signed in as you; captures go to files on your computer through the agent binary, never over the network.
 
-Some pages can't be captured at all: the browser's own pages (`chrome://`, the new tab page, `about:blank`) and the extension stores. If the picker doesn't open, the extension's service worker console says why.
+## Troubleshooting
+
+**The picker doesn't open.** Some pages can't be scripted at all: the browser's own pages (`chrome://`, `about:`, the new tab page, `about:blank`) and the extension stores. Elsewhere, the extension's service worker console (`chrome://extensions` → **Inspect views**) says why.
+
+**The paste does nothing, or pastes an image.** Paste with <kbd>⌘</kbd> <kbd>V</kbd> in [FigCraft](https://getartcraft.com/apps/figcraft) after the bar says the copy is done. If you copied anything else in between, copy again: only the last thing on the clipboard pastes.
+
+**A site copy says "press Enter to copy".** The browser stopped the clipboard write because the page lost focus while the copy ran. Press <kbd>Enter</kbd> on the page to put the pages on the clipboard, or <kbd>Esc</kbd> to drop them.
+
+**A Figma canvas copy says to press ⌘A then ⌘C.** Figma doesn't let the extension run its copy on view-only files, and sometimes elsewhere. Select everything and copy in Figma yourself, then paste in FigCraft.
+
+**Iframes are missing.** Iframes from other sites need the optional permission: click **Allow** on the picker's bar and copy again. On Safari, allow other websites in Safari Settings instead (see [Browser support](#browser-support)).
+
+**Something pastes wrong.** Check [Known limits](#known-limits) first. If it isn't there, [open an issue](https://github.com/joaosantos99/figcraft-snapshot/issues/new/choose) with the page's address and what you picked. A debug build (`bun run build:debug`) shows each step of a copy and can put a report on the clipboard to attach.
 
 ## Known limits
 
@@ -197,6 +218,7 @@ The main ones:
 - `::before` and `::after` paste only as absolutely positioned boxes (badges, dots), without their text.
 - `<textarea>` text and WebGL canvases are left out.
 - Of several <code>mask-image</code> layers (gradient borders drawn with <code>mask-composite</code>), none paste.
+- A site copy stops at 50 pages, and leaves out other sites' iframes on every page but the one you started on. Its pages run inside a frame, which the odd page notices; pages that refuse to be framed run from `srcdoc`, so scripts reading `location` see `about:srcdoc`.
 
 The full list is in [AGENTS.md](AGENTS.md#known-limits). If a page pastes wrong and it isn't there, please [open an issue](https://github.com/joaosantos99/figcraft-snapshot/issues/new/choose).
 
@@ -231,14 +253,18 @@ bun run zip          # the store zip (zip:firefox for Firefox)
 bun run build:safari # .output/safari-mv3, for Safari's Develop ▸ Add Temporary Extension
 bun run build:debug  # with a debug panel on the page; build:firefox:debug, build:safari:debug, dev:debug, dev:firefox:debug too
 bun run safari       # once: the same, wrapped as a Swift Xcode project in safari/ (macOS only, gitignored)
+bun run agent:build  # the agent binary, .output/agent/figcraft-snapshot-agent
 bun run compile      # type check
 bun run test         # vitest
+bun run test:figcraft # imports fixture .fig files with FigCraft's own Rust code (needs rustc 1.95 or later)
 bun run check        # lint and format check
 ```
 
-Built with [WXT](https://wxt.dev), TypeScript and [Effect](https://effect.website), tested with Vitest and happy-dom, linted with [Ultracite](https://ultracite.ai). Versions, the changelog and GitHub releases come from Conventional Commits through release-please.
+Run `bun run test:figcraft` after any change to what's written to the `.fig` file: it's the only check that FigCraft reads it the way it's meant to.
 
-New contributors and AI agents: start with [CONTRIBUTING.md](CONTRIBUTING.md), then [AGENTS.md](AGENTS.md). Questions go to [Discussions](https://github.com/joaosantos99/figcraft-snapshot/discussions), security issues to the [security policy](SECURITY.md).
+Built with [WXT](https://wxt.dev), TypeScript and [Effect](https://effect.website), tested with Vitest and happy-dom, linted with [Ultracite](https://ultracite.ai). Versions, the [changelog](CHANGELOG.md) and GitHub releases come from Conventional Commits through release-please.
+
+New contributors and AI agents: start with [CONTRIBUTING.md](CONTRIBUTING.md), then [AGENTS.md](AGENTS.md). Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md). Questions go to [Discussions](https://github.com/joaosantos99/figcraft-snapshot/discussions), security issues to the [security policy](SECURITY.md).
 
 ## Contributors
 
