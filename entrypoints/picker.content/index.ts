@@ -4,26 +4,16 @@ import { mountDebugPanel } from "@/entrypoints/picker.content/debug-panel";
 import { openPicker } from "@/entrypoints/picker.content/picker";
 import type { Picked } from "@/entrypoints/picker.content/picker";
 import { canvasAppAt } from "@/src/canvas/apps";
+import { buildFigFromCanvas } from "@/src/canvas/capture";
 import { isFigmaCopy } from "@/src/canvas/figma";
-import { canvasFrames, canvasPlaces } from "@/src/canvas/frames";
 import type { CanvasMessage } from "@/src/canvas/protocol";
 import { isIframe } from "@/src/capture/dom";
 import { revealPage } from "@/src/capture/reveal";
-import {
-  OTHER_SITE_FRAME,
-  captureElement,
-  layerName,
-} from "@/src/capture/walk";
-import type { Capture } from "@/src/capture/walk";
+import { OTHER_SITE_FRAME, layerName } from "@/src/capture/walk";
 import type { FigWrite } from "@/src/clipboard/write";
 import { DEBUG, debugError, debugStep, debugWarn } from "@/src/debug/debug";
 import { formatBytes } from "@/src/debug/log";
-import {
-  buildFig,
-  buildFigFromLayers,
-  buildFigFromPage,
-  buildFigFromPages,
-} from "@/src/fig/build";
+import { buildFig, buildFigFromPage, buildFigFromPages } from "@/src/fig/build";
 import { isReason } from "@/src/frames/protocol";
 import {
   canReadFrames,
@@ -208,51 +198,21 @@ const copyFigmaPage = async ({ notify }: Picked) => {
   notify(figmaCopiedMessage(copied, navigator.userAgent));
 };
 
-const captureEach = async (frames: readonly Element[]) => {
-  const readFrame = await frameReader();
-  const captures: Capture[] = [];
-
-  for (const frame of frames) {
-    // oxlint-disable-next-line no-await-in-loop -- one frame at a time: a capture restyles what it walks
-    captures.push(await captureElement(frame, readFrame));
-  }
-
-  return captures;
-};
-
 const copyCanvasFrames = async ({ element, notify, write }: Picked) => {
-  const frames = canvasFrames(element);
-  const boxes = frames.map((frame) => frame.getBoundingClientRect());
-
-  const fig = captureEach(frames).then(async (captures) => {
-    const places = canvasPlaces(
-      boxes,
-      captures.map(({ root }) => root.w)
-    );
-
-    const built = await buildFigFromLayers(
-      captures.map((capture, i) => ({
-        name: frames[i] === undefined ? "Frame" : layerName(frames[i]),
-        capture,
-        x: places[i]?.x ?? 0,
-        y: places[i]?.y ?? 0,
-      })),
-      [],
-      layerName(document.documentElement)
-    );
-
+  const fig = frameReader().then(async (readFrame) => {
+    const built = await buildFigFromCanvas(element, readFrame);
     debugBuilt(built);
 
     return built;
   });
 
   try {
-    const [{ warnings }] = await Promise.all([
+    const [{ warnings, frames }] = await Promise.all([
       fig,
       write(fig.then(({ bytes }) => bytes)),
     ]);
 
-    notify(canvasCopiedMessage(frames.length, warnings, navigator.userAgent));
+    notify(canvasCopiedMessage(frames, warnings, navigator.userAgent));
   } catch (error) {
     debugError("canvas copy failed", error);
     notify(failedMessage(error));
