@@ -61,9 +61,6 @@ const number = (value: string, fallback: number) => {
   return Number.isFinite(parsed) ? parsed : fallback;
 };
 
-const attr = (el: Element, name: string) =>
-  number(el.getAttribute(name) ?? "", 0);
-
 const length = (
   el: Element,
   name: string,
@@ -168,8 +165,12 @@ const preserveAspectRatioOf = (svg: Element) => {
   };
 };
 
-const groupOpacity = (el: Element) => {
-  const opacity = number(presentation(el, styleOf(el), "opacity") || "1", 1);
+type SvgStyle = (name: string) => string;
+
+type ReadSvgStyle = (el: Element) => SvgStyle;
+
+const groupOpacity = (el: Element, read: ReadSvgStyle) => {
+  const opacity = number(read(el)("opacity") || "1", 1);
 
   return Math.min(Math.max(opacity, 0), 1);
 };
@@ -200,17 +201,119 @@ const presentation = (
   return found ?? "";
 };
 
-const gradientStops = (grad: Element) => {
+const computedSvgStyle: ReadSvgStyle = (el) => {
+  const style = styleOf(el);
+
+  return (name) => presentation(el, style, name);
+};
+
+const INHERITED_PAINT = new Set([
+  "color",
+  "fill",
+  "fill-opacity",
+  "fill-rule",
+  "stroke",
+  "stroke-opacity",
+  "stroke-width",
+  "stroke-dasharray",
+  "stroke-linecap",
+  "stroke-linejoin",
+  "stop-color",
+  "stop-opacity",
+  "visibility",
+]);
+
+const isSvgElement = (el: Element): el is SVGElement =>
+  el.namespaceURI === "http://www.w3.org/2000/svg";
+
+const RASTER_ONLY_STYLES = [
+  "clip-path",
+  "mask",
+  "filter",
+  "marker-start",
+  "marker-mid",
+  "marker-end",
+  "vector-effect",
+];
+
+const assertSimplePaint = (style: SvgStyle) => {
+  if (
+    RASTER_ONLY_STYLES.some((name) => {
+      const value = style(name);
+
+      return value !== "" && value !== "none";
+    })
+  ) {
+    throw new UnsupportedError();
+  }
+};
+
+const spriteSvgStyle = (root: Element, inherited: SvgStyle) => {
+  const read: ReadSvgStyle = (el) => (name) => {
+    const inline = isSvgElement(el) ? el.style.getPropertyValue(name) : "";
+    const value = inline === "" ? (el.getAttribute(name) ?? "") : inline;
+
+    const fromParent = () =>
+      el === root || el.parentElement === null
+        ? inherited(name)
+        : read(el.parentElement)(name);
+
+    if (
+      value === "inherit" ||
+      ((value === "" || value === "unset") && INHERITED_PAINT.has(name))
+    ) {
+      return fromParent();
+    }
+
+    if (value === "initial" || value === "unset") {
+      return "";
+    }
+
+    if (
+      value.includes("var(") ||
+      value.startsWith("revert") ||
+      value.startsWith("context-")
+    ) {
+      throw new UnsupportedError();
+    }
+
+    if (name === "color" && value.toLowerCase() === "currentcolor") {
+      return fromParent();
+    }
+
+    return value;
+  };
+
+  return read;
+};
+
+const svgColor = (style: SvgStyle, property: string) => {
+  const value = style(property);
+
+  return value.toLowerCase() === "currentcolor"
+    ? style("color") || DEFAULT_FILL
+    : value;
+};
+
+const gradientStops = (
+  grad: Element,
+  read: ReadSvgStyle,
+  seen: ReadonlySet<Element> = new Set()
+) => {
+  if (seen.has(grad)) {
+    throw new UnsupportedError();
+  }
+
   const mine = [...grad.querySelectorAll("stop")].map((stop) => {
-    const style = styleOf(stop);
-    const raw = presentation(stop, style, "stop-color") || "#000000";
+    const style = read(stop);
+    const raw = svgColor(style, "stop-color") || "#000000";
     const rgb = cssColor(raw);
 
     if (!rgb) {
       throw new UnsupportedError();
     }
 
-    const alpha = number(presentation(stop, style, "stop-opacity") || "1", 1);
+    const alpha = number(style("stop-opacity") || "1", 1);
     const offsetRaw = stop.getAttribute("offset") ?? "0";
 
     const offset = offsetRaw.endsWith("%")
@@ -245,7 +348,7 @@ const gradientStops = (grad: Element) => {
     throw new UnsupportedError();
   }
 
-  return gradientStops(inherited);
+  return gradientStops(inherited, read, new Set([...seen, grad]));
 };
 
 const gradientPaint = (
@@ -253,7 +356,8 @@ const gradientPaint = (
   ref: Element,
   userBox: Bounds,
   m: Affine,
-  box: Bounds
+  box: Bounds,
+  read: ReadSvgStyle
 ) => {
   const svg = ref.closest("svg");
   const grad = svg?.querySelector(`#${CSS.escape(id)}`);
@@ -272,7 +376,7 @@ const gradientPaint = (
     throw new UnsupportedError();
   }
 
-  const stops = gradientStops(grad);
+  const stops = gradientStops(grad, read);
 
   const gradientTransform = parseTransform(
     grad.getAttribute("gradientTransform")
@@ -382,13 +486,14 @@ const gradientRef = (value: string) =>
 
 const fillOf = (
   el: Element,
-  style: CSSStyleDeclaration,
+  style: SvgStyle,
   userBox: Bounds,
   m: Affine,
-  box: Bounds
+  box: Bounds,
+  read: ReadSvgStyle
 ) => {
-  const fillValue = presentation(el, style, "fill") || DEFAULT_FILL;
-  const fillAlpha = number(presentation(el, style, "fill-opacity") || "1", 1);
+  const fillValue = svgColor(style, "fill") || DEFAULT_FILL;
+  const fillAlpha = number(style("fill-opacity") || "1", 1);
 
   if (fillValue === "none" || fillAlpha <= 0) {
     return null;
@@ -397,7 +502,7 @@ const fillOf = (
   const id = gradientRef(fillValue);
 
   if (id !== null) {
-    return gradientPaint(id, el, userBox, m, box);
+    return gradientPaint(id, el, userBox, m, box, read);
   }
 
   const rgb = cssColor(fillValue);
@@ -411,18 +516,10 @@ const fillOf = (
     : null;
 };
 
-const strokeOf = (
-  el: Element,
-  style: CSSStyleDeclaration,
-  userBox: Bounds,
-  m: Affine
-) => {
-  const strokeValue = presentation(el, style, "stroke");
+const strokeOf = (style: SvgStyle, m: Affine) => {
+  const strokeValue = svgColor(style, "stroke");
 
-  const strokeAlpha = number(
-    presentation(el, style, "stroke-opacity") || "1",
-    1
-  );
+  const strokeAlpha = number(style("stroke-opacity") || "1", 1);
 
   if (strokeValue === "" || strokeValue === "none" || strokeAlpha <= 0) {
     return null;
@@ -432,8 +529,7 @@ const strokeOf = (
     throw new UnsupportedError();
   }
 
-  const weight =
-    number(presentation(el, style, "stroke-width") || "1", 1) * scaleOf(m);
+  const weight = number(style("stroke-width") || "1", 1) * scaleOf(m);
 
   const rgb = cssColor(strokeValue);
 
@@ -441,9 +537,9 @@ const strokeOf = (
     return null;
   }
 
-  const dash = presentation(el, style, "stroke-dasharray") || "none";
-  const cap = presentation(el, style, "stroke-linecap") || "butt";
-  const join = presentation(el, style, "stroke-linejoin") || "miter";
+  const dash = style("stroke-dasharray") || "none";
+  const cap = style("stroke-linecap") || "butt";
+  const join = style("stroke-linejoin") || "miter";
 
   const dashes =
     dash === "" || dash === "none"
@@ -455,7 +551,7 @@ const strokeOf = (
         });
 
   const stroke = {
-    color: rgb,
+    color: { ...rgb, a: rgb.a * strokeAlpha },
     weight,
     independent: false,
     weights: null,
@@ -467,17 +563,6 @@ const strokeOf = (
     ? { ...stroke, dash: dashes }
     : stroke;
 };
-
-const paintsOf = (
-  el: Element,
-  style: CSSStyleDeclaration,
-  userBox: Bounds,
-  m: Affine,
-  box: Bounds
-) => ({
-  fill: fillOf(el, style, userBox, m, box),
-  stroke: strokeOf(el, style, userBox, m),
-});
 
 const networkOf = (
   subs: readonly Subpath[],
@@ -594,14 +679,24 @@ const shift = (nodes: SnapNode[], dx: number, dy: number) => {
   }
 };
 
-const geometryNode = (el: Element, m0: Affine, opacity: number) => {
+const geometryNode = (
+  el: Element,
+  m0: Affine,
+  opacity: number,
+  read: ReadSvgStyle
+) => {
   const tag = el.tagName.toLowerCase();
 
   if (!GEOMETRY_TAGS.has(tag)) {
     throw new UnsupportedError();
   }
 
-  const style = styleOf(el);
+  const style = read(el);
+
+  if (style("visibility") === "hidden" || style("visibility") === "collapse") {
+    return null;
+  }
+
   const user = elementPath(tag, (name) => el.getAttribute(name));
 
   if (
@@ -620,7 +715,8 @@ const geometryNode = (el: Element, m0: Affine, opacity: number) => {
   const userBox = boundsOf(user);
   const boxSubs = transformSubpaths(user, m);
   const box = boundsOf(boxSubs);
-  const { fill, stroke } = paintsOf(el, style, userBox, m, box);
+  const fill = fillOf(el, style, userBox, m, box, read);
+  const stroke = strokeOf(style, m);
 
   if (!fill && !stroke) {
     return null;
@@ -635,8 +731,7 @@ const geometryNode = (el: Element, m0: Affine, opacity: number) => {
   const w = Math.max(box.w, HAIRLINE);
   const h = Math.max(box.h, HAIRLINE);
 
-  const nonZero =
-    (presentation(el, style, "fill-rule") || "nonzero") !== "evenodd";
+  const nonZero = (style("fill-rule") || "nonzero") !== "evenodd";
 
   const { vertices, segments, loops } = networkOf(
     boxSubs,
@@ -651,7 +746,8 @@ const geometryNode = (el: Element, m0: Affine, opacity: number) => {
     y: box.y,
     w,
     h,
-    opacity,
+    opacity:
+      read === computedSvgStyle ? opacity : opacity * groupOpacity(el, read),
     fills: fill ? [fill] : [],
     stroke,
     radius: NO_RADIUS,
@@ -670,7 +766,8 @@ const useContent = (
   opacity: number,
   viewport: { readonly w: number; readonly h: number },
   seen: ReadonlySet<Element>,
-  depth: number
+  depth: number,
+  read: ReadSvgStyle
 ) => {
   const href = el.getAttribute("href") ?? el.getAttribute("xlink:href") ?? "";
 
@@ -687,12 +784,29 @@ const useContent = (
   }
 
   const seenNow = new Set([...seen, target]);
-  const x = attr(el, "x");
-  const y = attr(el, "y");
-  const here = compose(m, [1, 0, 0, 1, x, y]);
-  const own = compose(here, parseTransform(el.getAttribute("transform")));
+  const x = length(el, "x", viewport.w, 0);
+  const y = length(el, "y", viewport.h, 0);
 
-  if (target.tagName.toLowerCase() === "symbol") {
+  const own = compose(
+    compose(m, parseTransform(el.getAttribute("transform"))),
+    [1, 0, 0, 1, x, y]
+  );
+
+  const instance =
+    read === computedSvgStyle ? read : spriteSvgStyle(target, read(el));
+
+  const alpha = opacity * groupOpacity(el, read);
+  const tag = target.tagName.toLowerCase();
+
+  if (instance(target)("display") === "none") {
+    return [];
+  }
+
+  if (read !== computedSvgStyle) {
+    assertSimplePaint(instance(target));
+  }
+
+  if (tag === "symbol" || tag === "svg") {
     const w = length(el, "width", viewport.w, viewport.w);
     const h = length(el, "height", viewport.h, viewport.h);
 
@@ -703,7 +817,7 @@ const useContent = (
     const preserve = preserveAspectRatioOf(target);
 
     const map = compose(
-      here,
+      own,
       viewportMap(
         viewBoxOf(target),
         w,
@@ -714,39 +828,35 @@ const useContent = (
       )
     );
 
-    const nodes = walkContent(
+    return walkContent(
       target,
       map,
-      opacity * groupOpacity(el),
-      { w, h },
+      alpha * groupOpacity(target, instance),
+      viewBoxOf(target) ?? { w, h },
       seenNow,
-      depth + 1
+      depth + 1,
+      instance
     );
-
-    const origin = applyAffine(m, [x, y]);
-    const corner = applyAffine(m, [x + w, y + h]);
-    shift(
-      nodes,
-      Math.min(origin[0], corner[0]),
-      Math.min(origin[1], corner[1])
-    );
-
-    return nodes;
   }
 
-  if (GEOMETRY_TAGS.has(target.tagName.toLowerCase())) {
-    const node = geometryNode(target, own, opacity * groupOpacity(el));
+  if (GEOMETRY_TAGS.has(tag)) {
+    const node = geometryNode(target, own, alpha, instance);
 
     return node ? [node] : [];
   }
 
+  if (tag !== "g") {
+    throw new UnsupportedError();
+  }
+
   return walkContent(
     target,
-    own,
-    opacity * groupOpacity(el),
+    compose(own, parseTransform(target.getAttribute("transform"))),
+    alpha * groupOpacity(target, instance),
     viewport,
     seenNow,
-    depth + 1
+    depth + 1,
+    instance
   );
 };
 
@@ -756,7 +866,8 @@ const nestedSvg = (
   opacity: number,
   viewport: { readonly w: number; readonly h: number },
   seen: ReadonlySet<Element>,
-  depth: number
+  depth: number,
+  read: ReadSvgStyle
 ) => {
   const x = length(el, "x", viewport.w, 0);
   const y = length(el, "y", viewport.h, 0);
@@ -784,10 +895,11 @@ const nestedSvg = (
   const nodes = walkContent(
     el,
     map,
-    opacity * groupOpacity(el),
+    opacity * groupOpacity(el, read),
     { w, h },
     new Set(seen),
-    depth + 1
+    depth + 1,
+    read
   );
 
   const origin = applyAffine(m, [x, y]);
@@ -823,7 +935,8 @@ const walkContent = (
   opacity: number,
   viewport: { readonly w: number; readonly h: number },
   seen: ReadonlySet<Element>,
-  depth: number
+  depth: number,
+  read: ReadSvgStyle
 ) => {
   if (depth > 50) {
     throw new UnsupportedError();
@@ -838,8 +951,12 @@ const walkContent = (
 
     const tag = child.tagName.toLowerCase();
 
-    if (SKIPPED_TAGS.has(tag)) {
+    if (SKIPPED_TAGS.has(tag) || read(child)("display") === "none") {
       continue;
+    }
+
+    if (read !== computedSvgStyle) {
+      assertSimplePaint(read(child));
     }
 
     if (tag === "g") {
@@ -847,26 +964,27 @@ const walkContent = (
         ...walkContent(
           child,
           compose(m, parseTransform(child.getAttribute("transform"))),
-          opacity * groupOpacity(child),
+          opacity * groupOpacity(child, read),
           viewport,
           seen,
-          depth + 1
+          depth + 1,
+          read
         )
       );
       continue;
     }
 
     if (tag === "svg") {
-      nodes.push(nestedSvg(child, m, opacity, viewport, seen, depth + 1));
+      nodes.push(nestedSvg(child, m, opacity, viewport, seen, depth + 1, read));
       continue;
     }
 
     if (tag === "use") {
-      nodes.push(...useContent(child, m, opacity, viewport, seen, depth));
+      nodes.push(...useContent(child, m, opacity, viewport, seen, depth, read));
       continue;
     }
 
-    const node = geometryNode(child, m, opacity);
+    const node = geometryNode(child, m, opacity, read);
 
     if (node) {
       nodes.push(node);
@@ -894,11 +1012,13 @@ export const isSvgRoot = (el: Element) => el.tagName.toLowerCase() === "svg";
  *
  * @param svg - The `<svg>` element.
  * @param box - The svg's laid-out size, which its viewBox maps onto.
+ * @param read - Reads presentation styles, computed from the page by default.
  * @returns The layers, positioned from the svg's origin.
  */
 export const svgVectorNodes = (
   svg: Element,
-  box: { readonly width: number; readonly height: number }
+  box: { readonly width: number; readonly height: number },
+  read = computedSvgStyle
 ) => {
   if (svg.querySelector(UNSUPPORTED_ELEMENT)) {
     throw new UnsupportedError();
@@ -922,7 +1042,8 @@ export const svgVectorNodes = (
     1,
     viewBox ?? { w: box.width, h: box.height },
     new Set(),
-    0
+    0,
+    read
   );
 };
 
@@ -939,6 +1060,32 @@ export const trySvgVectorNodes = (
 ) => {
   try {
     return svgVectorNodes(svg, box);
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Reads an assembled SVG sprite as vectors without inserting its definitions into the page.
+ *
+ * @param svg - An SVG with the referenced definitions copied into it.
+ * @param box - The laid-out SVG size.
+ * @returns The vector layers, or `null` when the sprite needs the raster fallback.
+ */
+export const trySpriteVectorNodes = (
+  svg: Element,
+  box: { readonly width: number; readonly height: number }
+) => {
+  if (svg.querySelector("style") !== null) {
+    return null;
+  }
+
+  try {
+    const read = spriteSvgStyle(svg, () => "");
+
+    assertSimplePaint(read(svg));
+
+    return svgVectorNodes(svg, box, read);
   } catch {
     return null;
   }

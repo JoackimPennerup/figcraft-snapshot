@@ -410,12 +410,217 @@ const SVG_PAINT = [
   "word-spacing",
   "text-anchor",
   "dominant-baseline",
+  "clip-path",
+  "mask",
+  "filter",
+  "marker-start",
+  "marker-mid",
+  "marker-end",
+  "vector-effect",
 ] as const;
 
 const SVG_SCALE = 2;
 
+type SvgLookup = (id: string) => Element | null;
+
+const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
+const XLINK_NAMESPACE = "http://www.w3.org/1999/xlink";
+const SVG_FRAGMENT_URL = /url\(\s*["']?#(?<id>[^"')]+)["']?\s*\)/gu;
+
+const externalSpriteUrl = (svg: Element, href: string) => {
+  if (href.startsWith("#")) {
+    return null;
+  }
+
+  try {
+    const url = new URL(href, svg.baseURI);
+
+    const origin =
+      svg.ownerDocument.defaultView?.origin ??
+      new URL(svg.ownerDocument.URL).origin;
+
+    return url.hash && /^https?:$/u.test(url.protocol) && url.origin === origin
+      ? { src: url.href.slice(0, -url.hash.length), id: url.hash.slice(1) }
+      : null;
+  } catch {
+    return null;
+  }
+};
+
+const readSprite = async (url: string) => {
+  try {
+    const response = await fetch(url, {
+      mode: "same-origin",
+      credentials: "same-origin",
+      signal: AbortSignal.timeout(IMAGE_TIMEOUT_MS),
+    });
+
+    if (response.ok) {
+      const doc = new DOMParser().parseFromString(
+        await response.text(),
+        "image/svg+xml"
+      );
+
+      return doc.documentElement.namespaceURI === SVG_NAMESPACE ? doc : null;
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+};
+
+const svgHref = (el: Element) =>
+  el.getAttribute("href") ??
+  el.getAttributeNS(XLINK_NAMESPACE, "href") ??
+  el.getAttribute("xlink:href");
+
+const isSvgTree = (node: Node): node is Document | DocumentFragment | Element =>
+  node.nodeType === Node.DOCUMENT_NODE ||
+  node.nodeType === Node.DOCUMENT_FRAGMENT_NODE ||
+  node.nodeType === Node.ELEMENT_NODE;
+
+const addSvgDefinitions = async (svg: Element, clone: Element) => {
+  const tree = svg.getRootNode();
+
+  const lookup: SvgLookup = (id) =>
+    id !== "" && isSvgTree(tree)
+      ? tree.querySelector(`#${CSS.escape(id)}`)
+      : null;
+
+  const defs = svg.ownerDocument.createElementNS(SVG_NAMESPACE, "defs");
+  const added = new Map<Element, string>();
+
+  const ids = new Set([
+    clone.id,
+    ...[...clone.querySelectorAll("[id]")].map((el) => el.id),
+  ]);
+
+  const pending: {
+    readonly branch: Element;
+    readonly find: SvgLookup;
+    readonly local: boolean;
+  }[] = [];
+
+  let sequence = 0;
+
+  const include = (id: string, find: SvgLookup, local: boolean) => {
+    if (local && ids.has(id)) {
+      return id;
+    }
+
+    const target = find(id);
+
+    if (target?.namespaceURI !== SVG_NAMESPACE || target === svg) {
+      return id;
+    }
+
+    const existing = added.get(target);
+
+    if (existing !== undefined) {
+      return existing;
+    }
+
+    let name = `figcraft-sprite-${sequence}`;
+
+    while (ids.has(name)) {
+      sequence += 1;
+      name = `figcraft-sprite-${sequence}`;
+    }
+
+    sequence += 1;
+
+    const copy = target.cloneNode(true);
+
+    if (!isElement(copy)) {
+      return id;
+    }
+
+    added.set(target, name);
+    ids.add(name);
+    copy.id = name;
+
+    for (const el of copy.querySelectorAll("[id]")) {
+      el.removeAttribute("id");
+    }
+
+    defs.append(copy);
+    pending.push({ branch: copy, find, local });
+
+    return name;
+  };
+
+  const rewrite = (branch: Element, find: SvgLookup, local: boolean) => {
+    for (const el of [branch, ...branch.querySelectorAll("*")]) {
+      for (const attr of el.attributes) {
+        attr.value =
+          attr.localName === "href" && attr.value.startsWith("#")
+            ? `#${include(attr.value.slice(1), find, local)}`
+            : attr.value.replaceAll(
+                SVG_FRAGMENT_URL,
+                (_, id: string) => `url(#${include(id, find, local)})`
+              );
+      }
+    }
+  };
+
+  rewrite(clone, lookup, true);
+
+  for (const { branch, find, local } of pending) {
+    rewrite(branch, find, local);
+  }
+
+  const external = [
+    ...clone.querySelectorAll("use"),
+    ...defs.querySelectorAll("use"),
+  ].flatMap((use) => {
+    const reference = externalSpriteUrl(svg, svgHref(use) ?? "");
+
+    return reference === null ? [] : [{ use, ...reference }];
+  });
+
+  const sources = new Map(
+    await Promise.all(
+      [...new Set(external.map(({ src }) => src))].map(
+        async (src) => [src, await readSprite(src)] as const
+      )
+    )
+  );
+
+  const localCount = pending.length;
+
+  for (const { use, src, id } of external) {
+    const sprite = sources.get(src);
+
+    const find = (key: string) =>
+      sprite?.querySelector(`#${CSS.escape(key)}`) ?? null;
+
+    if (find(id)?.namespaceURI === SVG_NAMESPACE) {
+      use.removeAttributeNS(XLINK_NAMESPACE, "href");
+      use.removeAttribute("xlink:href");
+      use.setAttribute("href", `#${include(id, find, false)}`);
+    }
+  }
+
+  for (let i = localCount; i < pending.length; i += 1) {
+    const entry = pending[i];
+
+    if (entry !== undefined) {
+      rewrite(entry.branch, entry.find, entry.local);
+    }
+  }
+
+  if (defs.hasChildNodes()) {
+    clone.prepend(defs);
+  }
+
+  return ![...sources.values()].some(
+    (sprite) => sprite !== null && sprite.querySelector("style, link") !== null
+  );
+};
+
 /**
- * `svg` as a standalone document: each element with the paint and font the page's CSS gave it
+ * `svg` as a detached, standalone element: each element with the paint and font the page's CSS gave it
  * (an SVG drawn as an image gets none of it: `currentColor` would turn black, and `<text>` would
  * fall back to a 16px serif), the root without the
  * page's positioning and at its size on the page, and the symbols its `<use>`s point to. An SVG
@@ -423,9 +628,9 @@ const SVG_SCALE = 2;
  *
  * @param svg - An `<svg>` of the page.
  * @param box - Its size on the page.
- * @returns The markup, or `null` when it can't be copied.
+ * @returns The detached element and whether its external styles can be read, or `null`.
  */
-export const standaloneSvg = (
+export const standaloneSvgElement = async (
   svg: Element,
   box: { readonly width: number; readonly height: number }
 ) => {
@@ -452,70 +657,67 @@ export const standaloneSvg = (
     }
   }
 
+  const canVectorize = await addSvgDefinitions(svg, clone);
+
   for (const script of clone.querySelectorAll("script")) {
     script.remove();
   }
 
-  const referenced = [...clone.querySelectorAll("use")].flatMap((use) => {
-    const id = (
-      use.getAttribute("href") ??
-      use.getAttribute("xlink:href") ??
-      ""
-    ).replace(/^#/u, "");
-
-    if (id === "" || clone.querySelector(`#${CSS.escape(id)}`) !== null) {
-      return [];
-    }
-
-    const symbol = svg.ownerDocument.querySelector(`#${CSS.escape(id)}`);
-
-    return symbol === null ? [] : [symbol];
-  });
-
-  if (referenced.length > 0) {
-    const defs = svg.ownerDocument.createElementNS(
-      "http://www.w3.org/2000/svg",
-      "defs"
-    );
-
-    defs.append(...referenced.map((symbol) => symbol.cloneNode(true)));
-    clone.prepend(defs);
-  }
-
   clone.setAttribute("width", String(box.width));
   clone.setAttribute("height", String(box.height));
-  clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
-  clone.setAttribute("xmlns:xlink", "http://www.w3.org/1999/xlink");
+  clone.setAttribute("xmlns", SVG_NAMESPACE);
+  clone.setAttribute("xmlns:xlink", XLINK_NAMESPACE);
 
-  return new XMLSerializer().serializeToString(clone);
+  return { element: clone, canVectorize };
+};
+
+/**
+ * Serializes a standalone copy of an SVG with the definitions its instances need.
+ *
+ * @param svg - An `<svg>` of the page.
+ * @param box - Its size on the page.
+ * @returns The standalone markup, or `null` when it can't be copied.
+ */
+export const standaloneSvg = async (
+  svg: Element,
+  box: { readonly width: number; readonly height: number }
+) => {
+  const clone = await standaloneSvgElement(svg, box);
+
+  return clone && new XMLSerializer().serializeToString(clone.element);
 };
 
 /**
  * An inline `<svg>` rasterised as the page draws it, at its size on the page.
  *
  * @param svg - An `<svg>` of the page.
+ * @param standalone - A detached copy already prepared for the same SVG, if available.
  * @returns A source for its PNG bytes, `null` when it has no size.
  */
-export const inlineSvgSource = (svg: Element) => async () => {
-  const box = svg.getBoundingClientRect();
-  const markup = standaloneSvg(svg, box);
+export const inlineSvgSource =
+  (svg: Element, standalone?: Element | null) => async () => {
+    const box = svg.getBoundingClientRect();
 
-  if (markup === null || box.width <= 0 || box.height <= 0) {
-    return null;
-  }
+    const markup = standalone
+      ? new XMLSerializer().serializeToString(standalone)
+      : await standaloneSvg(svg, box);
 
-  const image = await loadImage(
-    `data:image/svg+xml;base64,${utf8Base64(markup)}`
-  );
+    if (markup === null || box.width <= 0 || box.height <= 0) {
+      return null;
+    }
 
-  return canvasPng((canvas) => {
-    canvas.width = Math.ceil(box.width * SVG_SCALE);
-    canvas.height = Math.ceil(box.height * SVG_SCALE);
-    canvas
-      .getContext("2d")
-      ?.drawImage(image, 0, 0, canvas.width, canvas.height);
-  });
-};
+    const image = await loadImage(
+      `data:image/svg+xml;base64,${utf8Base64(markup)}`
+    );
+
+    return canvasPng((canvas) => {
+      canvas.width = Math.ceil(box.width * SVG_SCALE);
+      canvas.height = Math.ceil(box.height * SVG_SCALE);
+      canvas
+        .getContext("2d")
+        ?.drawImage(image, 0, 0, canvas.width, canvas.height);
+    });
+  };
 
 /** The images a capture's paints use, once each, keyed by their SHA-1. */
 export class ImageStore {
