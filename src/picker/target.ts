@@ -139,8 +139,30 @@ const selectorHint = (el: Element) => {
 };
 
 /**
- * The picker's label for `el`: its tag, id or first class, and its size, like
- * `div.card · 320 × 180`, or `Whole page · 1280 × 4200`.
+ * The picker's name for `el`: its tag and its id or first class, like `div.card`, or `Whole page`.
+ *
+ * @param el - The element picked.
+ * @returns The name.
+ */
+export const elementName = (el: Element) =>
+  isWholePage(el)
+    ? "Whole page"
+    : `${el.tagName.toLowerCase()}${selectorHint(el)}`;
+
+/**
+ * The size the picker's label gives a box, like `320 × 180`.
+ *
+ * @param size - The box's size.
+ * @returns The size, rounded to whole pixels.
+ */
+export const describeSize = (size: {
+  readonly width: number;
+  readonly height: number;
+}) => `${Math.round(size.width)} × ${Math.round(size.height)}`;
+
+/**
+ * The picker's label for `el`: its name and its size, like `div.card · 320 × 180`, or
+ * `Whole page · 1280 × 4200`.
  *
  * @param el - The element picked.
  * @param size - Its box's size.
@@ -149,10 +171,4 @@ const selectorHint = (el: Element) => {
 export const describeElement = (
   el: Element,
   size: { readonly width: number; readonly height: number }
-) => {
-  const name = isWholePage(el)
-    ? "Whole page"
-    : `${el.tagName.toLowerCase()}${selectorHint(el)}`;
-
-  return `${name} · ${Math.round(size.width)} × ${Math.round(size.height)}`;
-};
+) => `${elementName(el)} · ${describeSize(size)}`;
