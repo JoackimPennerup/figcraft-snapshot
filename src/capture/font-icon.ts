@@ -142,7 +142,8 @@ export const fontIconImage = (
   }
 
   context.font = preferred;
-  const missingGlyph = inkMetrics(context, "\uFFFF");
+  // WARNING: A literal U+FFFF in the minified script makes Chrome reject content script injection.
+  const missingGlyph = inkMetrics(context, String.fromCodePoint(0xff_ff));
 
   if (
     inkMetrics(context, glyph).every(
